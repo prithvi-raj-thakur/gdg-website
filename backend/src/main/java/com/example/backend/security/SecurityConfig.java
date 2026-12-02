@@ -60,7 +60,13 @@ public class SecurityConfig {
                 );
             }))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/participant/**", "/api/auth/logout", "/api/health").permitAll()
+                .requestMatchers(
+                    "/api/auth/participant/**",
+                    "/api/auth/logout",
+                    "/api/health",
+                    "/api/profile/github/connect",
+                    "/api/profile/github/callback"
+                ).permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

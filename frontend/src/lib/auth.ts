@@ -1,6 +1,14 @@
 export type UserRole = "PARTICIPANT" | "ADMIN";
 export type AuthProvider = "LOCAL" | "GOOGLE" | "BOTH";
 
+export interface FeaturedProject {
+  id: string;
+  title: string;
+  description?: string | null;
+  liveUrl?: string | null;
+  repoUrl?: string | null;
+}
+
 export interface AuthUser {
   id: string;
   fullName: string;
@@ -19,6 +27,12 @@ export interface AuthUser {
   youtubeUrl?: string | null;
   websiteUrl?: string | null;
   techStack?: string | null;
+  featuredProjects?: FeaturedProject[];
+  githubConnected?: boolean;
+  githubUsername?: string | null;
+  githubRepos?: number | null;
+  githubCommits?: number | null;
+  githubContributions?: number | null;
 }
 
 export interface UpdateProfilePayload {
@@ -33,6 +47,7 @@ export interface UpdateProfilePayload {
   youtubeUrl: string | null;
   websiteUrl: string | null;
   techStack: string | null;
+  featuredProjects?: FeaturedProject[];
   avatarUrl?: string | null;
   removeAvatar?: boolean;
 }
@@ -185,6 +200,53 @@ export async function updateProfile(
   return requestJson<AuthUser>("/api/profile", {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function uploadAvatar(file: File): Promise<AuthUser> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch("/api/profile/avatar", {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+  }
+
+  if (!res.ok) {
+    const message =
+      (typeof data.message === "string" && data.message) ||
+      `Avatar upload failed with status ${res.status}`;
+    const code = typeof data.code === "string" ? data.code : "AVATAR_UPLOAD_FAILED";
+    throw new AuthApiError(message, res.status, code);
+  }
+
+  return data as unknown as AuthUser;
+}
+
+export async function removeProfileAvatar(): Promise<AuthUser> {
+  return requestJson<AuthUser>("/api/profile/avatar", {
+    method: "DELETE",
+  });
+}
+
+export function getGitHubConnectUrl(): string {
+  return "/api/profile/github/connect";
+}
+
+export async function disconnectGitHub(): Promise<AuthUser> {
+  return requestJson<AuthUser>("/api/profile/github", {
+    method: "DELETE",
   });
 }
 

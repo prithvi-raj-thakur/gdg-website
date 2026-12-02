@@ -159,6 +159,22 @@ export default function UserDashboard() {
     };
   }, [router]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ghConnected = params.get("github_connected");
+    const ghError = params.get("github_error");
+    if (!ghConnected && !ghError) return;
+
+    const cleanUrl = `${window.location.pathname}${window.location.hash || "#/profile"}`;
+    window.history.replaceState(null, "", cleanUrl);
+
+    if (ghConnected === "1") {
+      queueMicrotask(() => toast("GitHub profile connected!"));
+    } else if (ghError) {
+      queueMicrotask(() => toast(ghError));
+    }
+  }, [toast]);
+
   const countAnim = useCallback((el: HTMLElement, dur = 1.6, ease = "power3.out") => {
     const target = Number(el.dataset.count) || 0;
     const dec = Number(el.dataset.dec) || 0;

@@ -81,6 +81,30 @@ public class AppUser {
     @Column(name = "tech_stack", length = 500)
     private String techStack;
 
+    @Column(name = "featured_projects", columnDefinition = "TEXT")
+    private String featuredProjects;
+
+    @Column(name = "github_id", length = 100)
+    private String githubId;
+
+    @Column(name = "github_username", length = 100)
+    private String githubUsername;
+
+    @Column(name = "github_access_token", length = 500)
+    private String githubAccessToken;
+
+    @Column(name = "github_repos")
+    private Integer githubRepos;
+
+    @Column(name = "github_commits")
+    private Integer githubCommits;
+
+    @Column(name = "github_contributions")
+    private Integer githubContributions;
+
+    @Column(name = "github_synced_at")
+    private Instant githubSyncedAt;
+
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 

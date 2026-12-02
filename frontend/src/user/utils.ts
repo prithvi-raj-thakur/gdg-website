@@ -34,3 +34,14 @@ export function fmtCount(
 export function uid(): string {
   return "u" + Math.random().toString(36).slice(2, 8);
 }
+
+export function formatGithubStat(
+  connected: boolean,
+  value?: number | null
+): string {
+  if (!connected || value == null) return "N/A";
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return nf(value);
+}

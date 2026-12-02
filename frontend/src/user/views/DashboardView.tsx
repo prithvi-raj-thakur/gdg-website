@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import gsap from "gsap";
 import type { AuthUser } from "@/lib/auth";
 import type { UserRoute } from "../types";
-import { nf } from "../utils";
+import { formatGithubStat, nf } from "../utils";
 import { Card } from "../components/Card";
 import { LevelDial } from "../components/LevelDial";
 import { SplitWords } from "../components/SplitHeading";
@@ -81,15 +81,39 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
                   {user?.headline?.trim() || "GDG on Campus NSEC Participant"}
                 </span>
                 <div className="socials">
-                  <a href="#" className="sq" aria-label="GitHub" onClick={(e) => e.preventDefault()}>
-                    <Icon name="github" />
-                  </a>
-                  <a href="#" className="sq" aria-label="LinkedIn" onClick={(e) => e.preventDefault()}>
-                    <Icon name="linkedin" />
-                  </a>
-                  <a href="#" className="sq" aria-label="Instagram" onClick={(e) => e.preventDefault()}>
-                    <Icon name="insta" />
-                  </a>
+                  {user?.githubUrl?.trim() && (
+                    <a
+                      href={user.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="sq"
+                      aria-label="GitHub"
+                    >
+                      <Icon name="github" />
+                    </a>
+                  )}
+                  {user?.linkedinUrl?.trim() && (
+                    <a
+                      href={user.linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="sq"
+                      aria-label="LinkedIn"
+                    >
+                      <Icon name="linkedin" />
+                    </a>
+                  )}
+                  {user?.instagramUrl?.trim() && (
+                    <a
+                      href={user.instagramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="sq"
+                      aria-label="Instagram"
+                    >
+                      <Icon name="insta" />
+                    </a>
+                  )}
                   <a
                     href="#/profile"
                     className="btn ghost sm"
@@ -483,19 +507,22 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </svg>
             </div>
             <div>
-              <h4>Prithvi Raj Thakur</h4>
-              <div className="r">Full Stack Developer</div>
+              <h4>{displayName}</h4>
+              <div className="r">{user?.headline?.trim() || "GDG on Campus NSEC Participant"}</div>
             </div>
           </div>
-          <p className="about">Building cool stuff, learning new tech, and contributing to open source.</p>
+          <p className="about">
+            {user?.bio?.trim() ||
+              "Building cool stuff, learning new tech, and contributing to open source."}
+          </p>
           <div className="stats3">
             <div>
               <div className="k mono">
                 <Icon name="repo" />
                 Repos
               </div>
-              <b className="num" data-count="120">
-                120
+              <b className="num">
+                {formatGithubStat(Boolean(user?.githubConnected), user?.githubRepos)}
               </b>
             </div>
             <div>
@@ -503,8 +530,8 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
                 <Icon name="commit" />
                 Commits
               </div>
-              <b className="num" data-count="4.8" data-dec="1" data-suf="k">
-                4.8k
+              <b className="num">
+                {formatGithubStat(Boolean(user?.githubConnected), user?.githubCommits)}
               </b>
             </div>
             <div>
@@ -512,18 +539,23 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
                 <Icon name="contrib" />
                 Contrib.
               </div>
-              <b className="num" data-count="628">
-                628
+              <b className="num">
+                {formatGithubStat(Boolean(user?.githubConnected), user?.githubContributions)}
               </b>
             </div>
           </div>
-          <div className="tags">
-            <span>React</span>
-            <span>Next.js</span>
-            <span>Python</span>
-            <span>Firebase</span>
-            <span>Git</span>
-          </div>
+          {user?.techStack?.trim() && (
+            <div className="tags">
+              {user.techStack
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean)
+                .slice(0, 5)
+                .map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+            </div>
+          )}
         </Card>
 
         <Card className="c3 r6 swag" dataK="swag">

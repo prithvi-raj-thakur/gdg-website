@@ -13,7 +13,9 @@ public class AppProperties {
     private Jwt jwt = new Jwt();
     private Resend resend = new Resend();
     private Google google = new Google();
+    private Github github = new Github();
     private Verification verification = new Verification();
+    private Cloudinary cloudinary = new Cloudinary();
 
     @Getter
     @Setter
@@ -47,6 +49,23 @@ public class AppProperties {
         private long expirationHours = 24L;
         private long otpExpirationMinutes = 10L;
         private int maxOtpAttempts = 5;
+    }
+
+    @Getter
+    @Setter
+    public static class Cloudinary {
+        private String cloudName = "";
+        private String apiKey = "";
+        private String apiSecret = "";
+        private String folder = "gdg-nsec/avatars";
+    }
+
+    @Getter
+    @Setter
+    public static class Github {
+        private String clientId = "";
+        private String clientSecret = "";
+        private String redirectUri = "http://localhost:3000/api/profile/github/callback";
     }
 }
 
