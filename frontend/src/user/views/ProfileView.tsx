@@ -5,6 +5,7 @@ import { updateProfile, type AuthUser } from "@/lib/auth";
 import { Card } from "../components/Card";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
+import { UserAvatar } from "../components/UserAvatar";
 
 interface ProfileViewProps {
   active: boolean;
@@ -32,15 +33,10 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
   const [instagramUrl, setInstagramUrl] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
+  const [avatarUrlInput, setAvatarUrlInput] = useState("");
+  const [removeAvatar, setRemoveAvatar] = useState(false);
 
   const displayName = user?.fullName || "Participant";
-  const initials =
-    displayName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0].toUpperCase())
-      .join("") || "P";
 
   const deptDisplay = user?.department?.trim() || "blank";
   const yearDisplay = user?.collegeYear?.trim() || "blank";
@@ -70,7 +66,42 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
     setInstagramUrl(user?.instagramUrl || "");
     setYoutubeUrl(user?.youtubeUrl || "");
     setWebsiteUrl(user?.websiteUrl || "");
+    setAvatarUrlInput(user?.avatarUrl || "");
+    setRemoveAvatar(false);
     setEditing(true);
+  };
+
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      onToast("Please select an image file");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        setAvatarUrlInput(dataUrl);
+        setRemoveAvatar(false);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -83,6 +114,7 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
 
     setSaving(true);
     try {
+      const trimmedAvatar = avatarUrlInput.trim();
       const updated = await updateProfile({
         fullName: fullName.trim(),
         department: department.trim() || null,
@@ -95,6 +127,8 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
         youtubeUrl: youtubeUrl.trim() || null,
         websiteUrl: websiteUrl.trim() || null,
         techStack: techStackInput.trim() || null,
+        avatarUrl: removeAvatar ? null : trimmedAvatar || null,
+        removeAvatar: removeAvatar || (!trimmedAvatar && Boolean(user?.avatarUrl)),
       });
       onUserUpdated?.(updated);
       setEditing(false);
@@ -140,7 +174,7 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
           <div className="pf">
             <div className="p-av pop">
               <span className="ring-g" />
-              <div className="av">{initials}</div>
+              <UserAvatar name={displayName} avatarUrl={user?.avatarUrl} />
               <span className="on" />
             </div>
             <div className="pf-info">
@@ -295,6 +329,63 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
             </div>
             <form onSubmit={handleSave}>
               <div className="pf-edit-grid">
+                <div className="pf-edit-field full">
+                  <label>Profile Photo</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+                    <div
+                      style={{
+                        width: "56px",
+                        height: "56px",
+                        borderRadius: "50%",
+                        overflow: "hidden",
+                        border: "1px solid var(--line-2)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <UserAvatar
+                        name={fullName || displayName}
+                        avatarUrl={removeAvatar ? null : avatarUrlInput}
+                        className="av-fill"
+                      />
+                    </div>
+                    <label
+                      htmlFor="pf-avatar-file"
+                      className="btn ghost sm"
+                      style={{ cursor: "pointer", textTransform: "none", letterSpacing: "normal" }}
+                    >
+                      Upload Image
+                      <input
+                        id="pf-avatar-file"
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarFileChange}
+                        style={{ display: "none" }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => {
+                        setAvatarUrlInput("");
+                        setRemoveAvatar(true);
+                      }}
+                    >
+                      Use Initials
+                    </button>
+                    <input
+                      id="pf-avatar-url"
+                      type="text"
+                      value={avatarUrlInput.startsWith("data:image/") ? "" : avatarUrlInput}
+                      onChange={(e) => {
+                        setAvatarUrlInput(e.target.value);
+                        setRemoveAvatar(false);
+                      }}
+                      placeholder="Or paste profile image URL (https://...)"
+                      style={{ flex: "1 1 220px" }}
+                    />
+                  </div>
+                </div>
+
                 <div className="pf-edit-field">
                   <label htmlFor="pf-fullname">Full Name</label>
                   <input

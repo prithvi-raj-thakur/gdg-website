@@ -26,6 +26,9 @@ public record UserResponse(
     String techStack
 ) {
     public static UserResponse from(AppUser user) {
+        String effectiveAvatar = (user.getAvatarData() != null && !user.getAvatarData().isBlank())
+            ? user.getAvatarData()
+            : user.getAvatarUrl();
         return new UserResponse(
             user.getId(),
             user.getFullName(),
@@ -34,7 +37,7 @@ public record UserResponse(
             user.getAuthProvider(),
             user.getDepartment(),
             user.getCollegeYear(),
-            user.getAvatarUrl(),
+            effectiveAvatar,
             user.isEmailVerified(),
             user.getHeadline(),
             user.getBio(),

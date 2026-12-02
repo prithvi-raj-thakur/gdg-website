@@ -115,8 +115,9 @@
   .ibtn .dpulse { opacity: .55; }
   .me { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border-radius: 12px; }
   .me:hover { background: var(--surface-2); }
-  .av { border-radius: 50%; display: grid; place-items: center; font-weight: 600; flex: none; }
+  .av { border-radius: 50%; display: grid; place-items: center; font-weight: 600; flex: none; overflow: hidden; }
   .av.md { width: 36px; height: 36px; font-size: 13px; background: var(--text); color: var(--bg); }
+  .av.av-fill { width: 100%; height: 100%; font-size: 18px; background: var(--surface-2); color: var(--text); }
   .me .ic { width: 14px; height: 14px; color: var(--muted); }
 
   /* views + headers */

@@ -289,7 +289,8 @@ class ParticipantAuthIntegrationTests {
             "headline", "Full Stack Developer",
             "bio", "Building web apps at NSEC.",
             "githubUrl", "github.com/algorhythm",
-            "techStack", "React, Next.js, Spring Boot"
+            "techStack", "React, Next.js, Spring Boot",
+            "avatarUrl", "https://example.com/avatar.png"
         ));
 
         mockMvc.perform(put("/api/profile")
@@ -301,6 +302,17 @@ class ParticipantAuthIntegrationTests {
             .andExpect(jsonPath("$.collegeYear").value("2nd Year"))
             .andExpect(jsonPath("$.headline").value("Full Stack Developer"))
             .andExpect(jsonPath("$.githubUrl").value("https://github.com/algorhythm"))
-            .andExpect(jsonPath("$.techStack").value("React, Next.js, Spring Boot"));
+            .andExpect(jsonPath("$.techStack").value("React, Next.js, Spring Boot"))
+            .andExpect(jsonPath("$.avatarUrl").value("https://example.com/avatar.png"));
+
+        mockMvc.perform(put("/api/profile")
+                .cookie(cookie)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "fullName", "Algo Rhythm",
+                    "removeAvatar", true
+                ))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.avatarUrl").doesNotExist());
     }
 }

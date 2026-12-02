@@ -6,6 +6,7 @@ import type { AuthUser } from "@/lib/auth";
 import { ROUTES } from "../data";
 import type { UserRoute } from "../types";
 import { Icon } from "./SvgSymbols";
+import { UserAvatar } from "./UserAvatar";
 
 interface TopbarProps {
   currentRoute: UserRoute;
@@ -126,9 +127,7 @@ export function Topbar({
           data-go="profile"
           onClick={onNavigateProfile}
         >
-          <span className="av md">
-            {(user?.fullName || "P").trim().charAt(0).toUpperCase()}
-          </span>
+          <UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} className="md" />
           <Icon name="down" />
         </button>
       </div>

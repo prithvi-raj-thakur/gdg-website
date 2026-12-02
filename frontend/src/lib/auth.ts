@@ -33,6 +33,8 @@ export interface UpdateProfilePayload {
   youtubeUrl: string | null;
   websiteUrl: string | null;
   techStack: string | null;
+  avatarUrl?: string | null;
+  removeAvatar?: boolean;
 }
 
 export interface AuthResponse {

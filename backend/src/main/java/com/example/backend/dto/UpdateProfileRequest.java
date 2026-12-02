@@ -36,5 +36,10 @@ public record UpdateProfileRequest(
     String websiteUrl,
 
     @Size(max = 500, message = "Tech stack must be at most 500 characters")
-    String techStack
+    String techStack,
+
+    @Size(max = 260000, message = "Profile image is too large")
+    String avatarUrl,
+
+    Boolean removeAvatar
 ) {}

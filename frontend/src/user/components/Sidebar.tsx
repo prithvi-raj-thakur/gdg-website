@@ -6,6 +6,7 @@ import type { AuthUser } from "@/lib/auth";
 import { NAV_SECTIONS } from "../data";
 import type { UserRoute } from "../types";
 import { Icon } from "./SvgSymbols";
+import { UserAvatar } from "./UserAvatar";
 
 interface SidebarProps {
   currentRoute: UserRoute;
@@ -163,9 +164,7 @@ export function Sidebar({
             onCloseDrawer();
           }}
         >
-          <span className="av">
-            {(user?.fullName || "P").trim().charAt(0).toUpperCase()}
-          </span>
+          <UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} />
           <div>
             <b>{user?.fullName || "Participant"}</b>
             <span className="s">{user?.department || "Level 7"}</span>

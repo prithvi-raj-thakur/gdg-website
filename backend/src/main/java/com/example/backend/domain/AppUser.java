@@ -48,6 +48,9 @@ public class AppUser {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Column(name = "avatar_data", columnDefinition = "TEXT")
+    private String avatarData;
+
     @Column(length = 80)
     private String department;
 

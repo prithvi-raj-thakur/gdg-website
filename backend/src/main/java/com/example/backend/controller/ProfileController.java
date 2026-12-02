@@ -55,8 +55,30 @@ public class ProfileController {
         user.setWebsiteUrl(sanitizeUrl(request.websiteUrl()));
         user.setTechStack(blankToNull(request.techStack()));
 
+        if (Boolean.TRUE.equals(request.removeAvatar())) {
+            user.setAvatarUrl(null);
+            user.setAvatarData(null);
+        } else if (request.avatarUrl() != null && !request.avatarUrl().isBlank()) {
+            String trimmedAvatar = request.avatarUrl().trim();
+            if (isAllowedDataImage(trimmedAvatar)) {
+                user.setAvatarData(trimmedAvatar);
+            } else {
+                user.setAvatarUrl(sanitizeUrl(trimmedAvatar));
+                user.setAvatarData(null);
+            }
+        }
+
         AppUser saved = userRepository.save(user);
         return ResponseEntity.ok(UserResponse.from(saved));
+    }
+
+    private boolean isAllowedDataImage(String value) {
+        String lower = value.toLowerCase();
+        return lower.startsWith("data:image/jpeg;base64,")
+            || lower.startsWith("data:image/jpg;base64,")
+            || lower.startsWith("data:image/png;base64,")
+            || lower.startsWith("data:image/webp;base64,")
+            || lower.startsWith("data:image/gif;base64,");
     }
 
     private String blankToNull(String value) {

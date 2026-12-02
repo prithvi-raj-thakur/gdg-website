@@ -1027,6 +1027,7 @@ export default function UserDashboard() {
           <DashboardView
             active={cur === "dashboard"}
             xp={state.xp}
+            user={currentUser}
             onNavigate={go}
             onToast={toast}
           />

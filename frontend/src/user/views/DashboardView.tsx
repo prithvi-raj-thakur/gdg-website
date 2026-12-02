@@ -2,21 +2,24 @@
 
 import React, { useRef, useState } from "react";
 import gsap from "gsap";
+import type { AuthUser } from "@/lib/auth";
 import type { UserRoute } from "../types";
 import { nf } from "../utils";
 import { Card } from "../components/Card";
 import { LevelDial } from "../components/LevelDial";
 import { SplitWords } from "../components/SplitHeading";
 import { CertCloudLogo, Icon, SwagArt } from "../components/SvgSymbols";
+import { UserAvatar } from "../components/UserAvatar";
 
 interface DashboardViewProps {
   active: boolean;
   xp: number;
+  user?: AuthUser | null;
   onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
 }
 
-export function DashboardView({ active, xp, onNavigate, onToast }: DashboardViewProps) {
+export function DashboardView({ active, xp, user, onNavigate, onToast }: DashboardViewProps) {
   const [certDot, setCertDot] = useState(0);
   const [swagDot, setSwagDot] = useState(0);
   const certBodyRef = useRef<HTMLDivElement>(null);
@@ -41,6 +44,9 @@ export function DashboardView({ active, xp, onNavigate, onToast }: DashboardView
     }
   };
 
+  const displayName = user?.fullName || "Participant";
+  const firstName = displayName.trim().split(/\s+/)[0] || "Participant";
+
   return (
     <section className={`view${active ? " on" : ""}`} data-view="dashboard">
       <div className="page-head">
@@ -48,7 +54,7 @@ export function DashboardView({ active, xp, onNavigate, onToast }: DashboardView
           <h1>
             <SplitWords text="Welcome back," />{" "}
             <b>
-              <SplitWords text="Prithvi!" />
+              <SplitWords text={`${firstName}!`} />
             </b>{" "}
             <span className="wave">👋</span>
           </h1>
@@ -64,14 +70,16 @@ export function DashboardView({ active, xp, onNavigate, onToast }: DashboardView
             <div className="profile">
               <div className="p-av">
                 <span className="ring-g" />
-                <div className="av">PT</div>
+                <UserAvatar name={displayName} avatarUrl={user?.avatarUrl} />
                 <span className="pulse" />
                 <span className="on" />
               </div>
               <div className="info">
-                <h2>Prithvi Raj Thakur</h2>
-                <div className="h">@prithvi-raj-thakur</div>
-                <span className="chip">Developer • Open Source Enthusiast</span>
+                <h2>{displayName}</h2>
+                <div className="h">{user?.email || "participant@nsec.ac.in"}</div>
+                <span className="chip">
+                  {user?.headline?.trim() || "GDG on Campus NSEC Participant"}
+                </span>
                 <div className="socials">
                   <a href="#" className="sq" aria-label="GitHub" onClick={(e) => e.preventDefault()}>
                     <Icon name="github" />
