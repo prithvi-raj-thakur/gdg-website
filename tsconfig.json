@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@/sections": ["./sections/index.ts"],
+      "@/sections/*": ["./sections/*"]
     }
   },
   "include": [

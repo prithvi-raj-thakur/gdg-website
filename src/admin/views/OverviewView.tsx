@@ -1,0 +1,445 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { DON, GL, HUES, RANGES } from "../data";
+import type { Activity, AdminEvent, AdminRoute, Member } from "../types";
+import { kf, nf, pdate } from "../utils";
+import { Card } from "../components/Card";
+import { FanGauge } from "../components/FanGauge";
+import { GrowthChart } from "../components/GrowthChart";
+import { SplitWords } from "../components/SplitHeading";
+import { Icon } from "../components/SvgSymbols";
+import { hue } from "../utils";
+
+interface OverviewViewProps {
+  active: boolean;
+  theme: "light" | "dark";
+  range: 7 | 30 | 90;
+  growthKey: "year" | "last";
+  donKey: "month" | "last";
+  events: AdminEvent[];
+  members: Member[];
+  acts: Activity[];
+  growthSignal: number;
+  donutSignal: number;
+  onRangeMenu: (anchor: HTMLButtonElement) => void;
+  onExportReport: () => void;
+  onGrowthMenu: (anchor: HTMLButtonElement) => void;
+  onDonutMenu: (anchor: HTMLButtonElement) => void;
+  onQuickAction: (q: "event" | "cert" | "badge" | "ann" | "notif") => void;
+  onNavigate: (route: AdminRoute) => void;
+  onBellClick: (anchor: HTMLElement) => void;
+}
+
+export function OverviewView({
+  active,
+  theme,
+  range,
+  growthKey,
+  donKey,
+  events,
+  members,
+  acts,
+  growthSignal,
+  donutSignal,
+  onRangeMenu,
+  onExportReport,
+  onGrowthMenu,
+  onDonutMenu,
+  onQuickAction,
+  onNavigate,
+  onBellClick,
+}: OverviewViewProps) {
+  const promoLogoRef = useRef<HTMLDivElement>(null);
+  const hour = new Date().getHours();
+  const greetWord = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+
+  const factor = RANGES[range][1];
+  const statValues = {
+    comm: 12500,
+    events: Math.round(48 * factor),
+    regs: Math.round(8200 * factor),
+    certs: Math.round(6100 * factor),
+  };
+
+  const upcoming = events
+    .filter((e) => e.st !== "Past")
+    .sort((a, b) => pdate(a.date) - pdate(b.date))
+    .slice(0, 2);
+
+  const topContributors = members
+    .slice()
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, 3);
+  const maxXp = topContributors[0] ? topContributors[0].xp : 1;
+
+  const d = DON[donKey];
+  const attRate = Math.round((d.att / d.reg) * 100);
+
+  // Subtle pointer parallax on the promo logo
+  useEffect(() => {
+    const promo = promoLogoRef.current;
+    if (!promo) return;
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!canHover) return;
+    const logos = promo.querySelectorAll(".lg");
+    if (!logos.length) return;
+    const px = gsap.quickTo(logos, "x", { duration: 1, ease: "power3.out" });
+    const py = gsap.quickTo(logos, "y", { duration: 1, ease: "power3.out" });
+    const onMove = (e: PointerEvent) => {
+      const r = promo.getBoundingClientRect();
+      px(((e.clientX - r.left) / r.width - 0.5) * -30);
+      py(((e.clientY - r.top) / r.height - 0.5) * -20);
+    };
+    const onLeave = () => {
+      px(0);
+      py(0);
+    };
+    promo.addEventListener("pointermove", onMove);
+    promo.addEventListener("pointerleave", onLeave);
+    return () => {
+      promo.removeEventListener("pointermove", onMove);
+      promo.removeEventListener("pointerleave", onLeave);
+    };
+  }, []);
+
+  return (
+    <section className={`view${active ? " on" : ""}`} data-view="overview">
+      <div className="page-head">
+        <div>
+          <h1 id="greet">
+            <SplitWords text={`Good ${greetWord},`} />{" "}
+            <b>
+              <SplitWords text="Admin!" />
+            </b>{" "}
+            <span className="wave">👋</span>
+          </h1>
+          <p>Here&apos;s what&apos;s happening with GDG on Campus NSEC today.</p>
+        </div>
+        <div className="ph-actions">
+          <button
+            type="button"
+            className="select"
+            id="rangeBtn"
+            data-a="range"
+            onClick={(e) => onRangeMenu(e.currentTarget)}
+          >
+            <Icon name="cal" />
+            <span>{RANGES[range][0]}</span>
+            <Icon name="down" />
+          </button>
+          <button type="button" className="btn" data-a="exportReport" onClick={onExportReport}>
+            <Icon name="dl" />
+            Export Report
+          </button>
+        </div>
+      </div>
+
+      <div className="grid">
+        <Card className="stat c3 s4" dataK="stat">
+          <span className="tile t-ind pop">
+            <Icon name="users" />
+          </span>
+          <div className="v">
+            <b className="num" data-stat="comm" data-fmt="k" data-count={statValues.comm}>
+              {kf(statValues.comm)}
+            </b>
+            <span className="lbl">Total Community</span>
+          </div>
+          <span className="pill">
+            <Icon name="up" />
+            12%
+          </span>
+        </Card>
+
+        <Card className="stat c3 s4" dataK="stat">
+          <span className="tile t-blue pop">
+            <Icon name="cal" />
+          </span>
+          <div className="v">
+            <b className="num" data-stat="events" data-fmt="k" data-count={statValues.events}>
+              {kf(statValues.events)}
+            </b>
+            <span className="lbl">Events Conducted</span>
+          </div>
+          <span className="pill">
+            <Icon name="up" />
+            8%
+          </span>
+        </Card>
+
+        <Card className="stat c3 s4" dataK="stat">
+          <span className="tile t-purple pop">
+            <Icon name="reg" />
+          </span>
+          <div className="v">
+            <b className="num" data-stat="regs" data-fmt="k" data-count={statValues.regs}>
+              {kf(statValues.regs)}
+            </b>
+            <span className="lbl">Total Registrations</span>
+          </div>
+          <span className="pill">
+            <Icon name="up" />
+            14%
+          </span>
+        </Card>
+
+        <Card className="stat c3 s4" dataK="stat">
+          <span className="tile t-yellow pop">
+            <Icon name="cert" />
+          </span>
+          <div className="v">
+            <b className="num" data-stat="certs" data-fmt="k" data-count={statValues.certs}>
+              {kf(statValues.certs)}
+            </b>
+            <span className="lbl">Certificates Issued</span>
+          </div>
+          <span className="pill">
+            <Icon name="up" />
+            10%
+          </span>
+        </Card>
+
+        <Card className="c5 g" dataK="growth">
+          <div className="head">
+            <h3>Community Growth</h3>
+            <div className="hr">
+              <button
+                type="button"
+                className="select xs"
+                data-a="growthSel"
+                onClick={(e) => onGrowthMenu(e.currentTarget)}
+              >
+                <span id="growthLbl">{GL[growthKey]}</span>
+                <Icon name="down" />
+              </button>
+            </div>
+          </div>
+          <div className="legend">
+            <span>
+              <i style={{ background: "#4285f4" }} />
+              Members
+            </span>
+            <span>
+              <i style={{ background: "#9a7bff" }} />
+              Registrations
+            </span>
+          </div>
+          <GrowthChart growthKey={growthKey} theme={theme} animateSignal={growthSignal} />
+        </Card>
+
+        <Card className="c4 g" dataK="donut">
+          <div className="head">
+            <h3>Event Participation</h3>
+            <button
+              type="button"
+              className="select xs"
+              data-a="donutSel"
+              onClick={(e) => onDonutMenu(e.currentTarget)}
+            >
+              <span id="donutLbl">{d.l}</span>
+              <Icon name="down" />
+            </button>
+          </div>
+          <div className="donut-wrap">
+            <div style={{ display: "grid", justifyItems: "center" }}>
+              <FanGauge id="donutRing" pct={attRate} animateSignal={donutSignal} />
+              <div className="cap">Attendance Rate</div>
+            </div>
+            <div className="lg-col" id="donutLg">
+              <div className="lg-row row-i">
+                <i style={{ background: "var(--accent)" }} />
+                Attended
+                <b className="num" data-count={d.att} data-comma="1">
+                  {nf(d.att)}
+                </b>
+              </div>
+              <div className="lg-row row-i">
+                <i style={{ background: "var(--accent-line)" }} />
+                Registered
+                <b className="num" data-count={d.reg} data-comma="1">
+                  {nf(d.reg)}
+                </b>
+              </div>
+              <div className="lg-row row-i">
+                <i style={{ background: "#fbbc04" }} />
+                No Show
+                <b className="num" data-count={d.no} data-comma="1">
+                  {nf(d.no)}
+                </b>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="c3 g qa" dataK="generic">
+          <div className="head">
+            <h3>Quick Actions</h3>
+          </div>
+          <div className="qa-grid">
+            <button type="button" className="qa-i row-i" data-a="qa" data-q="event" onClick={() => onQuickAction("event")}>
+              <span className="tile t-ind">
+                <Icon name="cal" />
+              </span>
+              Create Event
+              <Icon name="arrow" />
+            </button>
+            <button type="button" className="qa-i row-i" data-a="qa" data-q="cert" onClick={() => onQuickAction("cert")}>
+              <span className="tile t-purple">
+                <Icon name="cert" />
+              </span>
+              Issue Certificate
+              <Icon name="arrow" />
+            </button>
+            <button type="button" className="qa-i row-i" data-a="qa" data-q="badge" onClick={() => onQuickAction("badge")}>
+              <span className="tile t-yellow">
+                <Icon name="trophy" />
+              </span>
+              Award Badge
+              <Icon name="arrow" />
+            </button>
+            <button type="button" className="qa-i row-i" data-a="qa" data-q="ann" onClick={() => onQuickAction("ann")}>
+              <span className="tile t-red">
+                <Icon name="mega" />
+              </span>
+              Add Announcement
+              <Icon name="arrow" />
+            </button>
+            <button type="button" className="qa-i row-i" data-a="qa" data-q="notif" onClick={() => onQuickAction("notif")}>
+              <span className="tile t-blue">
+                <Icon name="bell" />
+              </span>
+              Send Notification
+              <Icon name="arrow" />
+            </button>
+          </div>
+        </Card>
+
+        <Card className="c4 g" dataK="generic">
+          <div className="head">
+            <h3>Upcoming Events</h3>
+            <a
+              className="link"
+              data-go="events"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate("events");
+              }}
+            >
+              View All <Icon name="chev-r" />
+            </a>
+          </div>
+          <div className="rowl" id="ovUpc">
+            {upcoming.length ? (
+              upcoming.map((e, i) => (
+                <div key={e.id} className="row-i">
+                  <span className={`tile t-${HUES[(i * 2) % 5]}`}>
+                    <Icon name={i ? "cloud" : "code"} />
+                  </span>
+                  <div className="tx">
+                    <b>{e.t}</b>
+                    <span>{e.sub}</span>
+                    <span>
+                      {e.date} • {e.time}
+                    </span>
+                  </div>
+                  <span className="st Upcoming">Upcoming</span>
+                </div>
+              ))
+            ) : (
+              <div className="empty">No upcoming events.</div>
+            )}
+          </div>
+        </Card>
+
+        <Card className="c4 g" dataK="generic">
+          <div className="head">
+            <h3>Top Contributors</h3>
+            <a
+              className="link"
+              data-go="achievements"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate("achievements");
+              }}
+            >
+              View All <Icon name="chev-r" />
+            </a>
+          </div>
+          <div className="rowl" id="ovTop">
+            {topContributors.map((m, i) => {
+              const h = hue(m.n);
+              return (
+                <div key={m.id} className="row-i">
+                  <span className={`rank r${i + 1}`}>{i + 1}</span>
+                  <span className="av sm" style={{ background: `var(--${h}-bg)`, color: `var(--${h})` }}>
+                    {m.n.charAt(0)}
+                  </span>
+                  <div className="tx">
+                    <b style={{ fontWeight: 550, fontSize: "13.5px" }}>{m.n}</b>
+                  </div>
+                  <span className="pbar" style={{ maxWidth: "90px" }}>
+                    <i className="pfill" style={{ width: `${Math.round((m.xp / maxXp) * 100)}%` }} />
+                  </span>
+                  <span className="xp num">{nf(m.xp)} XP</span>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="c4 g" dataK="generic">
+          <div className="head">
+            <h3>Recent Activities</h3>
+            <a
+              className="link"
+              data-a="bell"
+              onClick={(e) => {
+                e.preventDefault();
+                onBellClick(document.getElementById("bell") || e.currentTarget);
+              }}
+            >
+              View All <Icon name="chev-r" />
+            </a>
+          </div>
+          <div className="rowl" id="ovAct">
+            {acts.slice(0, 4).map((a) => (
+              <div key={a.id} className="row-i act-i">
+                <span className={`tile t-${a.c}`}>
+                  <Icon name={a.ic} />
+                </span>
+                <div className="tx">
+                  <b style={{ fontWeight: 500, fontSize: "13px" }}>{a.t}</b>
+                </div>
+                <span className="ago">{a.ago}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <div className="card promo c12" data-k="promo" ref={promoLogoRef}>
+          <div className="in">
+            <div>
+              <small data-s>GDG on Campus NSEC</small>
+              <h2 data-s>Stronger Together</h2>
+              <p data-s>Build. Learn. Grow.</p>
+              <div data-s style={{ marginTop: "16px" }}>
+                <button type="button" className="btn white" data-go="community" onClick={() => onNavigate("community")}>
+                  View Community <Icon name="arrow" />
+                </button>
+              </div>
+            </div>
+            <svg className="lg lg-d" viewBox="0 0 100 60">
+              <use href="#gdg-w" />
+            </svg>
+            <svg className="lg lg-l" viewBox="0 0 100 60">
+              <use href="#gdg" />
+            </svg>
+          </div>
+          <span className="spot" />
+        </div>
+      </div>
+    </section>
+  );
+}
