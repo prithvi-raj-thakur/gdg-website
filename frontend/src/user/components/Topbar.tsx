@@ -1,0 +1,137 @@
+"use client";
+
+import React, { useEffect, useLayoutEffect, useRef } from "react";
+import gsap from "gsap";
+import type { AuthUser } from "@/lib/auth";
+import { ROUTES } from "../data";
+import type { UserRoute } from "../types";
+import { Icon } from "./SvgSymbols";
+
+interface TopbarProps {
+  currentRoute: UserRoute;
+  theme: "light" | "dark";
+  notifEnabled: boolean;
+  user?: AuthUser | null;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  onOpenDrawer: () => void;
+  onThemeChange: (nextTheme: "light" | "dark", btn: HTMLButtonElement) => void;
+  onBellClick: (btn: HTMLButtonElement) => void;
+  onNavigateProfile: () => void;
+}
+
+export function Topbar({
+  currentRoute,
+  theme,
+  notifEnabled,
+  user,
+  searchInputRef,
+  onOpenDrawer,
+  onThemeChange,
+  onBellClick,
+  onNavigateProfile,
+}: TopbarProps) {
+  const thumbRef = useRef<HTMLSpanElement>(null);
+  const lightBtnRef = useRef<HTMLButtonElement>(null);
+  const searchBoxRef = useRef<HTMLLabelElement>(null);
+  const firstThumbRef = useRef(true);
+
+  useLayoutEffect(() => {
+    const thumb = thumbRef.current;
+    const btn = lightBtnRef.current;
+    if (!thumb || !btn) return;
+    const w = parseFloat(getComputedStyle(btn).width) || 34;
+    const x = theme === "dark" ? w : 0;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!firstThumbRef.current && !reduce) {
+      gsap.to(thumb, { x, duration: 0.5, ease: "power3.out" });
+    } else {
+      gsap.set(thumb, { x });
+    }
+    firstThumbRef.current = false;
+  }, [theme]);
+
+  useEffect(() => {
+    const isMob = () => window.matchMedia("(max-width: 860px)").matches;
+    const inp = searchInputRef.current;
+    const box = searchBoxRef.current;
+    if (!inp || !box) return;
+    const onFocus = () => {
+      if (!isMob()) gsap.to(box, { maxWidth: 540, duration: 0.7, ease: "power3.out" });
+    };
+    const onBlur = () => {
+      gsap.to(box, { maxWidth: 460, duration: 0.7, ease: "power3.out" });
+    };
+    inp.addEventListener("focus", onFocus);
+    inp.addEventListener("blur", onBlur);
+    return () => {
+      inp.removeEventListener("focus", onFocus);
+      inp.removeEventListener("blur", onBlur);
+    };
+  }, [searchInputRef]);
+
+  return (
+    <header className="topbar">
+      <button
+        type="button"
+        className="ibtn menu-btn"
+        id="menuBtn"
+        aria-label="Open menu"
+        onClick={onOpenDrawer}
+      >
+        <Icon name="menu" />
+      </button>
+      <label className="search" ref={searchBoxRef}>
+        <Icon name="search" />
+        <input ref={searchInputRef} id="search" type="text" placeholder={ROUTES[currentRoute]} />
+        <span className="kbd">⌘ K</span>
+      </label>
+      <div className="actions">
+        <div className="tswitch" id="tswitch" role="group" aria-label="Theme">
+          <span className="thumb" id="thumb" ref={thumbRef} />
+          <button
+            ref={lightBtnRef}
+            type="button"
+            data-t="light"
+            aria-label="Light theme"
+            aria-pressed={theme === "light"}
+            onClick={(e) => onThemeChange("light", e.currentTarget)}
+          >
+            <Icon name="sun" />
+          </button>
+          <button
+            type="button"
+            data-t="dark"
+            aria-label="Dark theme"
+            aria-pressed={theme === "dark"}
+            onClick={(e) => onThemeChange("dark", e.currentTarget)}
+          >
+            <Icon name="moon" />
+          </button>
+        </div>
+        <button
+          type="button"
+          className="ibtn"
+          id="bell"
+          aria-label="Notifications"
+          onClick={(e) => onBellClick(e.currentTarget)}
+        >
+          <Icon name="bell" />
+          <span className="dpulse" id="dpulse" style={{ display: notifEnabled ? "" : "none" }} />
+          <span className="dot" id="bdot" style={{ display: notifEnabled ? "" : "none" }} />
+        </button>
+        <button
+          type="button"
+          className="me"
+          aria-label="Account"
+          data-go="profile"
+          onClick={onNavigateProfile}
+        >
+          <span className="av md">
+            {(user?.fullName || "P").trim().charAt(0).toUpperCase()}
+          </span>
+          <Icon name="down" />
+        </button>
+      </div>
+    </header>
+  );
+}

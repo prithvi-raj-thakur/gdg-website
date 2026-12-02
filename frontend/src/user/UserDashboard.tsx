@@ -1,0 +1,1177 @@
+"use client";
+
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import "./user.css";
+import {
+  DEF_USER_STATE,
+  DIAL_TICKS_ON,
+  EVENTS,
+  FILLED_SEGS,
+  ROUTES,
+  TITLES,
+} from "./data";
+import type { SwagItem, ToastItem, UserRoute, UserState } from "./types";
+import { fmtCount, nf, uid } from "./utils";
+import type { AuthUser } from "@/lib/auth";
+import { fetchCurrentUser, logoutUser } from "@/lib/auth";
+import { SvgSymbols } from "./components/SvgSymbols";
+import { Sidebar } from "./components/Sidebar";
+import { Topbar } from "./components/Topbar";
+import { ToastContainer } from "./components/ToastContainer";
+import { DashboardView } from "./views/DashboardView";
+import { EventsView } from "./views/EventsView";
+import { AchievementsView } from "./views/AchievementsView";
+import { CertificatesView } from "./views/CertificatesView";
+import { LeaderboardView } from "./views/LeaderboardView";
+import { ProfileView } from "./views/ProfileView";
+import { SwagView } from "./views/SwagView";
+import { SettingsView } from "./views/SettingsView";
+
+gsap.registerPlugin(ScrollTrigger);
+
+function loadState(): UserState {
+  const base: UserState = JSON.parse(JSON.stringify(DEF_USER_STATE));
+  if (typeof window === "undefined") return base;
+  try {
+    const saved = JSON.parse(localStorage.getItem("gdg-state") || "{}");
+    for (const k in saved) {
+      if (Object.prototype.hasOwnProperty.call(saved, k)) {
+        (base as unknown as Record<string, unknown>)[k] = saved[k];
+      }
+    }
+  } catch {
+    // ignore storage parse failure
+  }
+  return base;
+}
+
+function saveState(next: UserState): void {
+  try {
+    localStorage.setItem("gdg-state", JSON.stringify(next));
+  } catch {
+    // ignore storage write failure
+  }
+}
+
+function routeFromHash(): UserRoute {
+  if (typeof window === "undefined") return "dashboard";
+  const h = (window.location.hash || "").replace(/^#\/?/, "") as UserRoute;
+  return ROUTES[h] ? h : "dashboard";
+}
+
+export default function UserDashboard() {
+  const [state, setState] = useState<UserState>(DEF_USER_STATE);
+  const [hydrated, setHydrated] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [cur, setCur] = useState<UserRoute>("dashboard");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // View sub-tabs
+  const [evTab, setEvTab] = useState("up");
+  const [bgTab, setBgTab] = useState("all");
+  const [lbTab, setLbTab] = useState<"month" | "year" | "all">("month");
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const router = useRouter();
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const viewKillRef = useRef<(() => void) | null>(null);
+  const bootedRef = useRef(false);
+  const drawerOpenRef = useRef(false);
+  const curRef = useRef<UserRoute>("dashboard");
+
+  useEffect(() => {
+    curRef.current = cur;
+    drawerOpenRef.current = drawerOpen;
+  }, [cur, drawerOpen]);
+
+  const updateState = useCallback((updater: (prev: UserState) => UserState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      saveState(next);
+      return next;
+    });
+  }, []);
+
+  const toast = useCallback((msg: string) => {
+    const id = uid();
+    setToasts((prev) => [...prev, { id, msg }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3350);
+  }, []);
+
+  const isAnim = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isMobile = () => window.matchMedia("(max-width: 860px)").matches;
+
+  // Hydrate theme & state
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("pre");
+    let resolvedTheme: "light" | "dark" = "light";
+    try {
+      let t = localStorage.getItem("gdg-theme") as "light" | "dark" | null;
+      if (!t) {
+        t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      resolvedTheme = t;
+      root.setAttribute("data-theme", t);
+    } catch {
+      root.setAttribute("data-theme", "light");
+    }
+
+    const loaded = loadState();
+    const initialRoute = routeFromHash();
+    curRef.current = initialRoute;
+    document.title = `${TITLES[initialRoute]} · GDG on Campus NSEC`;
+
+    queueMicrotask(() => {
+      setTheme(resolvedTheme);
+      setState(loaded);
+      setCur(initialRoute);
+      setHydrated(true);
+    });
+
+    return () => {
+      root.classList.remove("pre", "sb-collapsed", "fade");
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((user) => {
+        if (cancelled) return;
+        if (!user) {
+          router.replace("/login?role=participant");
+          return;
+        }
+        setCurrentUser(user);
+      })
+      .catch(() => {
+        // Backend may not be running in local UI preview; keep non-blocking
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  const countAnim = useCallback((el: HTMLElement, dur = 1.6, ease = "power3.out") => {
+    const target = Number(el.dataset.count) || 0;
+    const dec = Number(el.dataset.dec) || 0;
+    const suf = el.dataset.suf || "";
+    const comma = Boolean(el.dataset.comma);
+    const o = { v: 0 };
+    el.textContent = fmtCount(0, { dec, suf, comma });
+    return gsap.to(o, {
+      v: target,
+      duration: dur,
+      ease,
+      onUpdate: () => {
+        el.textContent = fmtCount(o.v, { dec, suf, comma });
+      },
+    });
+  }, []);
+
+  const listAnim = useCallback(
+    (selector: string, scopeEl: HTMLElement | null) => {
+      if (!scopeEl) return;
+      if (!isAnim()) {
+        scopeEl.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+          el.textContent = fmtCount(Number(el.dataset.count) || 0, {
+            dec: Number(el.dataset.dec) || 0,
+            suf: el.dataset.suf || "",
+            comma: Boolean(el.dataset.comma),
+          });
+        });
+        return;
+      }
+      const items = Array.from(scopeEl.querySelectorAll<HTMLElement>(selector));
+      if (items.length) {
+        gsap.from(items, {
+          y: 18,
+          opacity: 0,
+          scale: 0.97,
+          duration: 0.8,
+          stagger: 0.05,
+          ease: "expo.out",
+          clearProps: "transform,opacity",
+        });
+      }
+      scopeEl.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+        countAnim(el, 1.2);
+      });
+      const pops = scopeEl.querySelectorAll(".tile, .ped, .av");
+      if (pops.length && selector !== ".ecard") {
+        gsap.from(pops, {
+          scale: 0.6,
+          opacity: 0,
+          duration: 0.8,
+          stagger: 0.04,
+          ease: "back.out(1.8)",
+          clearProps: "transform,opacity",
+        });
+      }
+    },
+    [countAnim]
+  );
+
+  // Card spotlight binding
+  const bindSpots = useCallback((scopeEl: HTMLElement) => {
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!canHover) return;
+    scopeEl.querySelectorAll<HTMLElement>(".card").forEach((c) => {
+      if ((c as HTMLElement & { _spotBound?: boolean })._spotBound) return;
+      (c as HTMLElement & { _spotBound?: boolean })._spotBound = true;
+      const sp = c.querySelector<HTMLElement>(".spot");
+      if (!sp) return;
+      const qx = gsap.quickTo(sp, "x", { duration: 0.55, ease: "power3.out" });
+      const qy = gsap.quickTo(sp, "y", { duration: 0.55, ease: "power3.out" });
+      let r: DOMRect | null = null;
+      c.addEventListener("pointerenter", (e) => {
+        r = c.getBoundingClientRect();
+        gsap.set(sp, { x: e.clientX - r.left, y: e.clientY - r.top });
+        gsap.to(sp, { opacity: 1, duration: 0.6, overwrite: "auto" });
+      });
+      c.addEventListener("pointermove", (e) => {
+        if (!r) r = c.getBoundingClientRect();
+        qx(e.clientX - r.left);
+        qy(e.clientY - r.top);
+      });
+      c.addEventListener("pointerleave", () => {
+        r = null;
+        gsap.to(sp, { opacity: 0, duration: 0.8, overwrite: "auto" });
+      });
+    });
+  }, []);
+
+  // View entrance timelines
+  const runViewEntrance = useCallback(
+    (viewName: UserRoute, first: boolean) => {
+      const v = document.querySelector<HTMLElement>(`.view[data-view="${viewName}"]`);
+      if (!v) return;
+      if (viewKillRef.current) viewKillRef.current();
+
+      const root = document.documentElement;
+      const cv = (n: string) => getComputedStyle(root).getPropertyValue(n).trim();
+      const anim = isAnim();
+      const headEl = v.querySelector<HTMLElement>(".page-head");
+      const stList: ScrollTrigger[] = [];
+      const tls: gsap.core.Timeline[] = [];
+      let headTl: gsap.core.Timeline | null = null;
+
+      if (headEl && anim) {
+        headTl = gsap.timeline({ defaults: { ease: "expo.out" }, delay: first ? 0.2 : 0 });
+        headTl
+          .from(headEl.querySelectorAll("h1 .w > span"), { yPercent: 118, duration: 1.2, stagger: 0.065 }, 0)
+          .fromTo(
+            headEl.querySelectorAll("p"),
+            { opacity: 0, y: 12 },
+            { opacity: 1, y: 0, duration: 1, clearProps: "opacity,transform" },
+            0.3
+          )
+          .fromTo(
+            headEl.querySelectorAll(".ph-actions > *, .ph-actions .tabs"),
+            { opacity: 0, y: 12, scale: 0.96 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.9, stagger: 0.07, clearProps: "opacity,transform" },
+            0.35
+          )
+          .fromTo(
+            v.querySelectorAll(".tabs-row"),
+            { opacity: 0, y: 10 },
+            { opacity: 1, y: 0, duration: 0.9, clearProps: "opacity,transform" },
+            0.4
+          );
+        const w = headEl.querySelector(".wave");
+        if (w) {
+          headTl
+            .from(w, { scale: 0, rotation: -40, duration: 1, ease: "back.out(2)" }, 0.85)
+            .to(
+              w,
+              {
+                keyframes: [{ rotation: 22 }, { rotation: -10 }, { rotation: 16 }, { rotation: 0 }],
+                duration: 1.2,
+                ease: "power1.inOut",
+                transformOrigin: "70% 80%",
+              },
+              1.7
+            );
+        }
+      }
+
+      const cards = Array.from(v.querySelectorAll<HTMLElement & { _tl?: gsap.core.Timeline; _played?: boolean }>(".card[data-k]"));
+      const drawPaths = (tl: gsap.core.Timeline, paths: NodeListOf<SVGGeometryElement>, pos: number, dur = 1.2) => {
+        paths.forEach((p, i) => {
+          const len = Math.ceil(p.getTotalLength());
+          tl.fromTo(
+            p,
+            { strokeDasharray: len, strokeDashoffset: len },
+            {
+              strokeDashoffset: 0,
+              duration: dur,
+              ease: "power2.inOut",
+              onComplete: () => {
+                gsap.set(p, { clearProps: "strokeDasharray,strokeDashoffset" });
+              },
+            },
+            pos + i * 0.12
+          );
+        });
+      };
+      const animHead = (c: HTMLElement, tl: gsap.core.Timeline, at = 0.1) => {
+        tl.from(c.querySelectorAll(".head > *"), { y: -8, opacity: 0, duration: 0.9, stagger: 0.06 }, at);
+      };
+
+      cards.forEach((c) => {
+        c._played = false;
+        const tl = gsap.timeline({ paused: true, defaults: { ease: "expo.out" } });
+        if (anim) {
+          tl.from(c, { opacity: 0, y: 30, scale: 0.985, duration: 1.2, clearProps: "transform,opacity" }, 0);
+        }
+        const kind = c.dataset.k;
+        if (kind === "hero") {
+          const lineC = cv("--line");
+          const line2C = cv("--line-2");
+          tl.from(c.querySelectorAll(".hero-grid, .hero-wash"), { opacity: 0, duration: 2, ease: "power2.out", clearProps: "opacity" }, 0)
+            .from(c.querySelectorAll(".p-av"), { scale: 0.6, opacity: 0, duration: 1.2, ease: "back.out(1.5)" }, 0.1)
+            .from(c.querySelectorAll(".ring-g"), { rotation: -220, duration: 1.8, ease: "power3.out" }, 0.1)
+            .from(c.querySelectorAll(".profile h2, .profile .h, .profile .chip"), { y: 18, opacity: 0, duration: 1, stagger: 0.08 }, 0.25)
+            .from(c.querySelectorAll(".socials > *"), { y: 14, opacity: 0, scale: 0.9, duration: 0.9, stagger: 0.06 }, 0.5)
+            .from(c.querySelectorAll(".vr"), { scaleY: 0, transformOrigin: "50% 0", duration: 1.2 }, 0.2)
+            .from(c.querySelectorAll(".tick"), { opacity: 0, duration: 0.35, stagger: 0.012, ease: "none", clearProps: "opacity" }, 0.3)
+            .from(c.querySelectorAll(".tick.on"), { stroke: line2C, duration: 0.45, stagger: 1.1 / DIAL_TICKS_ON, ease: "none" }, 0.75)
+            .from(c.querySelectorAll(".dial .mid .mono"), { opacity: 0, y: 6, duration: 0.8 }, 0.6)
+            .from(c.querySelectorAll(".l-info .mono, .l-info h2, .l-info .sub, .xrow"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.45)
+            .from(c.querySelectorAll(".seg-i.on"), { backgroundColor: lineC, duration: 0.01, stagger: 1.5 / FILLED_SEGS }, 0.75)
+            .from(c.querySelectorAll(".next"), { x: 36, opacity: 0, duration: 1.1 }, 0.9)
+            .from(c.querySelectorAll(".next .ico"), { scale: 0, rotation: -60, duration: 0.9, ease: "back.out(2.2)" }, 1.05)
+            .from(c.querySelectorAll(".next .mono, .next h4, .next p"), { opacity: 0, y: 8, duration: 0.8, stagger: 0.06 }, 1.1);
+        } else if (kind === "stat") {
+          tl.from(c.querySelectorAll(".top .mono, .top .ico"), { opacity: 0, y: -8, duration: 0.8, stagger: 0.06 }, 0.1)
+            .from(c.querySelectorAll(".mono i"), { scale: 0, duration: 0.8, ease: "back.out(3)" }, 0.2)
+            .from(c.querySelectorAll(".ico"), { rotation: -80, scale: 0.5, duration: 1.1, ease: "back.out(2)" }, 0.2)
+            .from(c.querySelectorAll(".pill"), { scale: 0.5, opacity: 0, duration: 0.9, ease: "back.out(2.5)" }, 0.6);
+        } else if (kind === "ev") {
+          tl.from(c.querySelectorAll(".ev-vis"), { scale: 1.06, opacity: 0, duration: 1.5, ease: "power3.out" }, 0.05);
+          drawPaths(tl, c.querySelectorAll<SVGGeometryElement>(".gp"), 0.25, 1.3);
+          tl.from(c.querySelectorAll(".date span"), { opacity: 0, y: 8, duration: 0.9 }, 0.7)
+            .from(c.querySelectorAll(".ev-top > *, .ev h4, .ev .sub"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.4)
+            .from(c.querySelectorAll(".meta div"), { x: -16, opacity: 0, duration: 0.9, stagger: 0.08 }, 0.7)
+            .from(c.querySelectorAll(".ev .btn"), { y: 18, opacity: 0, duration: 1 }, 0.9);
+        } else if (kind === "evfeat") {
+          tl.from(c.querySelectorAll(".ev-vis"), { scale: 1.06, opacity: 0, duration: 1.5, ease: "power3.out" }, 0.05);
+          drawPaths(tl, c.querySelectorAll<SVGGeometryElement>(".gp"), 0.25, 1.3);
+          tl.from(c.querySelectorAll(".date span"), { opacity: 0, y: 8, duration: 0.9 }, 0.7)
+            .from(c.querySelectorAll("[data-s]"), { y: 16, opacity: 0, duration: 1, stagger: 0.08 }, 0.3);
+        } else if (kind === "evmore") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".ecard"), { y: 22, opacity: 0, scale: 0.97, duration: 1, stagger: 0.07, clearProps: "transform,opacity" }, 0.2)
+            .from(c.querySelectorAll(".ecard .tile"), { scale: 0, rotation: -25, duration: 0.9, ease: "back.out(2)", stagger: 0.07 }, 0.3)
+            .from(c.querySelectorAll(".ecard .dpill"), { opacity: 0, x: 8, duration: 0.7, stagger: 0.07 }, 0.4);
+        } else if (kind === "achgrid") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".tabs"), { y: 10, opacity: 0, duration: 0.9 }, 0.15)
+            .from(c.querySelectorAll(".abadge"), { y: 22, opacity: 0, scale: 0.96, duration: 1, stagger: 0.05, clearProps: "transform,opacity" }, 0.3)
+            .from(c.querySelectorAll(".abadge .tile"), { scale: 0, rotation: -28, duration: 1, ease: "back.out(2)", stagger: 0.05 }, 0.38);
+        } else if (kind === "podium") {
+          tl.from(c.querySelectorAll(".ped"), { scaleY: 0, transformOrigin: "50% 100%", duration: 1.3, stagger: 0.12, clearProps: "transform" }, 0.15)
+            .from(c.querySelectorAll(".pod .av"), { y: -40, opacity: 0, scale: 0.6, duration: 1.2, ease: "back.out(1.6)", stagger: 0.12 }, 0.4)
+            .from(c.querySelectorAll(".pod .nm, .pod .px"), { y: 10, opacity: 0, duration: 0.8, stagger: 0.06 }, 0.65)
+            .from(c.querySelectorAll(".crown"), { y: -18, scale: 0, rotation: -30, duration: 1, ease: "back.out(2.4)" }, 0.95);
+        } else if (kind === "ltable") {
+          tl.from(c.querySelectorAll(".ltr-h"), { opacity: 0, y: -6, duration: 0.8 }, 0.1)
+            .from(c.querySelectorAll(".ltr"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.2)
+            .from(c.querySelectorAll(".ltr .av"), { scale: 0, duration: 0.8, ease: "back.out(2.2)", stagger: 0.07 }, 0.3);
+        } else if (kind === "lb") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".lb-h > *"), { opacity: 0, y: -6, duration: 0.7, stagger: 0.05 }, 0.15)
+            .from(c.querySelectorAll(".lb-r"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.25)
+            .from(c.querySelectorAll(".lb-r .av"), { scale: 0, duration: 0.8, ease: "back.out(2.2)", stagger: 0.07 }, 0.35)
+            .from(c.querySelectorAll(".who .bar i"), { scaleX: 0, transformOrigin: "0 50%", duration: 1.3, stagger: 0.07, clearProps: "transform" }, 0.5)
+            .from(c.querySelectorAll(".lb-r .rk"), { opacity: 0, x: -8, duration: 0.7, stagger: 0.07 }, 0.3);
+        } else if (kind === "bd") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".bd"), { x: -18, opacity: 0, duration: 1, stagger: 0.08 }, 0.15)
+            .from(c.querySelectorAll(".tile"), { scale: 0, rotation: -28, duration: 1, ease: "back.out(2)", stagger: 0.08 }, 0.2)
+            .from(c.querySelectorAll(".bd .chev"), { opacity: 0, x: -8, duration: 0.7, stagger: 0.08 }, 0.5);
+        } else if (kind === "cert") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".certp"), { y: 20, opacity: 0, scale: 0.96, duration: 1.2 }, 0.1)
+            .from(c.querySelectorAll(".certp .in"), { scale: 0.95, duration: 1.3, ease: "power3.out" }, 0.2)
+            .from(c.querySelectorAll(".certp .row .mono"), { opacity: 0, y: -6, duration: 0.8 }, 0.45)
+            .from(c.querySelectorAll(".certp .logo"), { rotation: -25, scale: 0.5, opacity: 0, duration: 1.1, ease: "back.out(2)" }, 0.5)
+            .from(c.querySelectorAll(".certp h4, .certp .iss"), { y: 14, opacity: 0, duration: 1, stagger: 0.08 }, 0.55)
+            .from(c.querySelectorAll(".cert-act"), { y: 14, opacity: 0, duration: 0.9 }, 0.85)
+            .from(c.querySelectorAll(".pager i"), { scaleX: 0, opacity: 0, duration: 0.7, stagger: 0.06 }, 0.95);
+        } else if (kind === "dev") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".dev-top .logo"), { scale: 0.6, opacity: 0, duration: 1, ease: "back.out(1.8)" }, 0.1);
+          drawPaths(tl, c.querySelectorAll<SVGGeometryElement>(".gp"), 0.3, 1.2);
+          tl.from(c.querySelectorAll(".dev-top h4, .dev-top .r"), { y: 14, opacity: 0, duration: 1, stagger: 0.07 }, 0.25)
+            .from(c.querySelectorAll(".about"), { y: 14, opacity: 0, duration: 1 }, 0.45)
+            .from(c.querySelectorAll(".stats3"), { y: 16, opacity: 0, duration: 1 }, 0.55)
+            .from(c.querySelectorAll(".stats3 > div"), { y: 14, opacity: 0, duration: 0.9, stagger: 0.08 }, 0.65)
+            .from(c.querySelectorAll(".stats3 .ic"), { scale: 0, rotation: -40, duration: 0.8, ease: "back.out(2.4)", stagger: 0.08 }, 0.7)
+            .from(c.querySelectorAll(".tags span"), { y: 10, opacity: 0, scale: 0.85, duration: 0.8, ease: "back.out(1.8)", stagger: 0.06 }, 0.95);
+        } else if (kind === "swag") {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll(".prod"), { scale: 0.94, opacity: 0, duration: 1.3, ease: "power3.out" }, 0.1)
+            .from(c.querySelectorAll(".prod svg"), { y: 26, scale: 0.88, opacity: 0, duration: 1.5 }, 0.25)
+            .from(c.querySelectorAll("h4"), { y: 14, opacity: 0, duration: 0.9 }, 0.5)
+            .from(c.querySelectorAll(".xp"), { y: 14, opacity: 0, duration: 0.9 }, 0.58)
+            .from(c.querySelectorAll(".swag .btn"), { y: 16, opacity: 0, duration: 0.9 }, 0.7)
+            .from(c.querySelectorAll(".pager i"), { scaleX: 0, opacity: 0, duration: 0.7, stagger: 0.06 }, 0.9);
+        } else {
+          animHead(c, tl, 0.05);
+          tl.from(c.querySelectorAll("[data-s]"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.15)
+            .from(c.querySelectorAll(".pop"), { scale: 0, rotation: -22, duration: 1.1, ease: "back.out(2)", stagger: 0.07 }, 0.22)
+            .from(c.querySelectorAll(".pfill"), { scaleX: 0, transformOrigin: "0 50%", duration: 1.5 }, 0.45);
+          drawPaths(tl, c.querySelectorAll<SVGGeometryElement>(".gp"), 0.3, 1.2);
+        }
+
+        c.querySelectorAll<HTMLElement>("[data-count]").forEach((el, i) => {
+          const hero = Boolean(el.closest(".hero"));
+          tl.add(countAnim(el, hero ? 1.8 : 1.6, hero ? "power2.inOut" : "power3.out"), 0.35 + i * 0.06);
+        });
+        c._tl = tl;
+        tls.push(tl);
+      });
+
+      const playBatch = (batch: Element[], isFirst: boolean) => {
+        batch.forEach((node, i) => {
+          const c = node as HTMLElement & { _tl?: gsap.core.Timeline; _played?: boolean };
+          gsap.delayedCall((isFirst ? 0.35 : 0.08) + i * 0.09, () => {
+            if (c._tl && !c._played) {
+              c._played = true;
+              c._tl.play();
+            }
+          });
+        });
+      };
+
+      const st = ScrollTrigger.batch(cards, {
+        start: "top 94%",
+        once: true,
+        interval: 0.1,
+        onEnter: (b) => playBatch(b, !bootedRef.current || first),
+      });
+      stList.push(...st);
+      requestAnimationFrame(() => ScrollTrigger.refresh());
+
+      const fb = setTimeout(() => {
+        cards.forEach((c) => {
+          if (c._tl && !c._played) {
+            c._played = true;
+            c._tl.play();
+          }
+        });
+        v.querySelectorAll<HTMLElement>(".page-head h1, .page-head p, .ph-actions > *, .tabs, .card").forEach((el) => {
+          if (Number(getComputedStyle(el).opacity) < 0.99) el.style.opacity = "1";
+        });
+      }, 2600);
+
+      bindSpots(v);
+
+      viewKillRef.current = () => {
+        clearTimeout(fb);
+        stList.forEach((s) => s.kill());
+        tls.forEach((t) => {
+          t.progress(1);
+          t.kill();
+        });
+        if (headTl) {
+          headTl.progress(1);
+          headTl.kill();
+        }
+      };
+    },
+    [bindSpots, countAnim]
+  );
+
+  // Sync drawer + collapsed sidebar
+  const applyCollapsed = useCallback((on: boolean, animate: boolean) => {
+    if (isMobile()) return;
+    const root = document.documentElement;
+    root.classList.toggle("sb-collapsed", on);
+    const w = on ? "78px" : "248px";
+    if (animate && isAnim()) {
+      gsap.to(root, { "--sbw": w, duration: 0.6, ease: "power3.inOut" });
+    } else {
+      root.style.setProperty("--sbw", w);
+    }
+    const cbIc = document.querySelector("#collapseBtn .ic");
+    if (cbIc) {
+      gsap.to(cbIc, { rotation: on ? 180 : 0, duration: animate ? 0.6 : 0, ease: "power3.out" });
+    }
+  }, []);
+
+  const syncDrawer = useCallback(() => {
+    const root = document.documentElement;
+    const sidebar = document.getElementById("sidebar");
+    const scrim = document.getElementById("scrim");
+    if (!sidebar || !scrim) return;
+    if (isMobile()) {
+      if (!drawerOpenRef.current) gsap.set(sidebar, { xPercent: -104 });
+      gsap.set(root, { "--sbw": "0px" });
+      root.classList.remove("sb-collapsed");
+    } else {
+      gsap.set(sidebar, { clearProps: "transform" });
+      if (drawerOpenRef.current) {
+        requestAnimationFrame(() => setDrawerOpen(false));
+      }
+      scrim.style.pointerEvents = "none";
+      gsap.set(scrim, { opacity: 0 });
+      applyCollapsed(state.compact, false);
+    }
+  }, [applyCollapsed, state.compact]);
+
+  const openDrawer = useCallback(() => {
+    const sidebar = document.getElementById("sidebar");
+    const scrim = document.getElementById("scrim");
+    if (!sidebar || !scrim) return;
+    setDrawerOpen(true);
+    scrim.style.pointerEvents = "auto";
+    if (isAnim()) {
+      gsap.to(sidebar, { xPercent: 0, duration: 0.6, ease: "expo.out" });
+      gsap.to(scrim, { opacity: 1, duration: 0.4 });
+      gsap.from(".sidebar .nav a", {
+        x: -16,
+        opacity: 0,
+        duration: 0.7,
+        stagger: 0.04,
+        delay: 0.1,
+        ease: "expo.out",
+        clearProps: "transform,opacity",
+      });
+    } else {
+      sidebar.style.transform = "none";
+      scrim.style.opacity = "1";
+    }
+  }, []);
+
+  const closeDrawer = useCallback(() => {
+    if (!drawerOpenRef.current) return;
+    const sidebar = document.getElementById("sidebar");
+    const scrim = document.getElementById("scrim");
+    setDrawerOpen(false);
+    if (!sidebar || !scrim) return;
+    scrim.style.pointerEvents = "none";
+    if (isAnim()) {
+      gsap.to(sidebar, { xPercent: -104, duration: 0.5, ease: "power3.inOut" });
+      gsap.to(scrim, { opacity: 0, duration: 0.4 });
+    } else {
+      sidebar.style.transform = "translateX(-104%)";
+      scrim.style.opacity = "0";
+    }
+  }, []);
+
+  const go = useCallback(
+    (name: UserRoute) => {
+      const targetRoute: UserRoute = ROUTES[name] ? name : "dashboard";
+      if (targetRoute === curRef.current) {
+        closeDrawer();
+        return;
+      }
+      const outEl = document.querySelector<HTMLElement>(`.view[data-view="${curRef.current}"]`);
+      if (window.location.hash !== `#/${targetRoute}`) {
+        try {
+          window.history.pushState(null, "", `#/${targetRoute}`);
+        } catch {
+          window.location.hash = `#/${targetRoute}`;
+        }
+      }
+      closeDrawer();
+      if (viewKillRef.current) viewKillRef.current();
+      if (outEl && isAnim()) {
+        gsap.to(outEl, {
+          opacity: 0,
+          y: -10,
+          duration: 0.28,
+          ease: "power2.in",
+          onComplete: () => {
+            gsap.set(outEl, { clearProps: "opacity,transform" });
+            setCur(targetRoute);
+            window.scrollTo(0, 0);
+            document.title = `${TITLES[targetRoute]} · GDG on Campus NSEC`;
+            requestAnimationFrame(() => runViewEntrance(targetRoute, false));
+          },
+        });
+      } else {
+        setCur(targetRoute);
+        window.scrollTo(0, 0);
+        document.title = `${TITLES[targetRoute]} · GDG on Campus NSEC`;
+        requestAnimationFrame(() => runViewEntrance(targetRoute, false));
+      }
+    },
+    [closeDrawer, runViewEntrance]
+  );
+
+  // Boot animations & global listeners
+  useEffect(() => {
+    if (!hydrated) return;
+    const root = document.documentElement;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    gsap.config({ force3D: true, nullTargetWarn: false });
+    gsap.defaults({ ease: "expo.out" });
+    gsap.ticker.lagSmoothing(500, 33);
+    if (reduce) gsap.globalTimeline.timeScale(50);
+
+    syncDrawer();
+    applyCollapsed(state.compact, false);
+
+    const m = gsap.timeline({ defaults: { ease: "expo.out" } });
+    m.from(".sidebar", { opacity: 0, x: isMobile() ? 0 : -30, duration: 1.2 }, 0);
+    document.querySelectorAll<SVGGeometryElement>(".brand .gp").forEach((p, i) => {
+      const len = Math.ceil(p.getTotalLength());
+      m.fromTo(
+        p,
+        { strokeDasharray: len, strokeDashoffset: len },
+        {
+          strokeDashoffset: 0,
+          duration: 1.1,
+          ease: "power2.inOut",
+          onComplete: () => {
+            gsap.set(p, { clearProps: "strokeDasharray,strokeDashoffset" });
+          },
+        },
+        0.15 + i * 0.12
+      );
+    });
+    m.from(".brand .t, .brand .s", { y: 10, opacity: 0, duration: 0.9, stagger: 0.06 }, 0.25)
+      .from(".collapse", { scale: 0, duration: 0.8, ease: "back.out(2.5)" }, 0.4)
+      .from(".welcome > *", { y: 14, opacity: 0, duration: 0.9, stagger: 0.08 }, 0.3)
+      .from(".nav-label", { opacity: 0, duration: 0.8 }, 0.35)
+      .from(".nav a", { x: -18, opacity: 0, duration: 0.9, stagger: 0.05 }, 0.35)
+      .from(".ind", { scaleY: 0, opacity: 0, duration: 0.8 }, 0.7)
+      .from(".side-foot", { y: 18, opacity: 0, duration: 1 }, 0.7)
+      .from(".gbar i", { scaleX: 0, transformOrigin: "0 50%", duration: 0.9, stagger: 0.08 }, 0.9)
+      .from(".menu-btn", { scale: 0, duration: 0.8, ease: "back.out(2.5)" }, 0.2)
+      .from(".search", { y: -16, opacity: 0, duration: 1 }, 0.15)
+      .from(".actions > *", { y: -16, opacity: 0, duration: 0.9, stagger: 0.07 }, 0.25);
+
+    runViewEntrance(curRef.current, true);
+    root.classList.remove("pre");
+    gsap.delayedCall(1.4, () => {
+      bootedRef.current = true;
+    });
+
+    // Ambient pulses & sweep
+    if (!reduce) {
+      gsap.to(".pulse", { scale: 2.5, opacity: 0, duration: 2.2, ease: "power2.out", repeat: -1, repeatDelay: 0.3, delay: 2 });
+      gsap.to(".dpulse", { scale: 2.8, opacity: 0, duration: 2, ease: "power2.out", repeat: -1, repeatDelay: 0.6, delay: 2.5 });
+    }
+    const segOn = document.querySelectorAll(".seg-i.on");
+    const tickOn = document.querySelectorAll(".tick.on");
+    const ambientSweep = gsap
+      .timeline({ repeat: -1, repeatDelay: 6, delay: 5, paused: reduce })
+      .to(segOn, { opacity: 0.35, duration: 0.3, stagger: 0.035, ease: "sine.inOut" })
+      .to(segOn, { opacity: 1, duration: 0.35, stagger: 0.035, ease: "sine.inOut" }, "<.14")
+      .to(tickOn, { opacity: 0.35, duration: 0.25, stagger: 0.03, ease: "sine.inOut" }, 0)
+      .to(tickOn, { opacity: 1, duration: 0.3, stagger: 0.03, ease: "sine.inOut" }, "<.12");
+
+    const onHash = () => go(routeFromHash());
+    const onResize = () => syncDrawer();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "Escape") {
+        closeDrawer();
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    window.addEventListener("resize", onResize);
+    document.addEventListener("keydown", onKeyDown);
+
+    const PRESS = ".btn, .ibtn, .sq, .collapse, .me, .select, .go, .tabs button, .sw";
+    const onPointerDown = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement | null)?.closest(PRESS);
+      if (b) gsap.to(b, { scale: 0.95, duration: 0.18, ease: "power2.out", overwrite: "auto" });
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement | null)?.closest(PRESS);
+      if (b) gsap.to(b, { scale: 1, duration: 0.6, ease: "power3.out", overwrite: "auto" });
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("pointercancel", onPointerUp);
+
+    const cleanups: Array<() => void> = [];
+    if (canHover) {
+      const MAG = ".btn, .ibtn, .sq, .go";
+      const qmap = new WeakMap<Element, { x: gsap.QuickToFunc; y: gsap.QuickToFunc }>();
+      const Q = (el: Element) => {
+        let q = qmap.get(el);
+        if (!q) {
+          q = {
+            x: gsap.quickTo(el, "x", { duration: 0.6, ease: "power3.out" }),
+            y: gsap.quickTo(el, "y", { duration: 0.6, ease: "power3.out" }),
+          };
+          qmap.set(el, q);
+        }
+        return q;
+      };
+      const onMagMove = (e: PointerEvent) => {
+        const b = (e.target as HTMLElement | null)?.closest(MAG);
+        if (!b) return;
+        const r = b.getBoundingClientRect();
+        const q = Q(b);
+        q.x((e.clientX - r.left - r.width / 2) * 0.16);
+        q.y((e.clientY - r.top - r.height / 2) * 0.22);
+      };
+      const onMagOut = (e: PointerEvent) => {
+        const b = (e.target as HTMLElement | null)?.closest(MAG);
+        if (b && !b.contains(e.relatedTarget as Node | null)) {
+          const q = Q(b);
+          q.x(0);
+          q.y(0);
+        }
+      };
+      document.addEventListener("pointermove", onMagMove);
+      document.addEventListener("pointerout", onMagOut);
+      cleanups.push(() => {
+        document.removeEventListener("pointermove", onMagMove);
+        document.removeEventListener("pointerout", onMagOut);
+      });
+
+      const hv = (sel: string, over: (t: Element) => void, out: (t: Element) => void) => {
+        const onOver = (e: PointerEvent) => {
+          const t = (e.target as HTMLElement | null)?.closest(sel);
+          if (t && !t.contains(e.relatedTarget as Node | null)) over(t);
+        };
+        const onOut = (e: PointerEvent) => {
+          const t = (e.target as HTMLElement | null)?.closest(sel);
+          if (t && !t.contains(e.relatedTarget as Node | null)) out(t);
+        };
+        document.addEventListener("pointerover", onOver);
+        document.addEventListener("pointerout", onOut);
+        cleanups.push(() => {
+          document.removeEventListener("pointerover", onOver);
+          document.removeEventListener("pointerout", onOut);
+        });
+      };
+
+      hv(
+        ".stat",
+        (s) => {
+          gsap.to(s.querySelectorAll(".ico"), { rotation: 14, scale: 1.18, duration: 0.6, ease: "back.out(2)", overwrite: "auto" });
+          gsap.to(s.querySelectorAll(".val b"), { x: 3, duration: 0.6, overwrite: "auto" });
+        },
+        (s) => {
+          gsap.to(s.querySelectorAll(".ico"), { rotation: 0, scale: 1, duration: 0.6, overwrite: "auto" });
+          gsap.to(s.querySelectorAll(".val b"), { x: 0, duration: 0.6, overwrite: "auto" });
+        }
+      );
+      hv(
+        ".bd",
+        (r) => {
+          gsap.to(r.querySelectorAll(".tile"), { scale: 1.1, rotation: -6, duration: 0.6, ease: "back.out(2)", overwrite: "auto" });
+          gsap.to(r, { x: 4, duration: 0.6, overwrite: "auto" });
+          gsap.to(r.querySelectorAll(".chev"), { x: 3, duration: 0.5, overwrite: "auto" });
+        },
+        (r) => {
+          gsap.to(r.querySelectorAll(".tile"), { scale: 1, rotation: 0, duration: 0.6, overwrite: "auto" });
+          gsap.to(r, { x: 0, duration: 0.6, overwrite: "auto" });
+          gsap.to(r.querySelectorAll(".chev"), { x: 0, duration: 0.5, overwrite: "auto" });
+        }
+      );
+      hv(
+        ".lb-r, .ltr",
+        (r) => gsap.to(r, { x: 5, duration: 0.6, overwrite: "auto" }),
+        (r) => gsap.to(r, { x: 0, duration: 0.6, overwrite: "auto" })
+      );
+      hv(
+        ".tags span, .chp",
+        (t) => gsap.to(t, { y: -3, duration: 0.5, overwrite: "auto" }),
+        (t) => gsap.to(t, { y: 0, duration: 0.6, overwrite: "auto" })
+      );
+      hv(
+        ".nav a",
+        (a) => {
+          gsap.to(a, { x: 4, duration: 0.5, overwrite: "auto" });
+          gsap.to(a.querySelectorAll(".ic"), { scale: 1.12, duration: 0.5, ease: "back.out(2)", overwrite: "auto" });
+        },
+        (a) => {
+          gsap.to(a, { x: 0, duration: 0.6, overwrite: "auto" });
+          gsap.to(a.querySelectorAll(".ic"), { scale: 1, duration: 0.5, overwrite: "auto" });
+        }
+      );
+      hv(
+        ".ecard",
+        (c) => {
+          gsap.to(c.querySelectorAll(".tile"), { scale: 1.1, rotation: -6, duration: 0.6, ease: "back.out(2)", overwrite: "auto" });
+          gsap.to(c, { y: -3, duration: 0.5, overwrite: "auto" });
+        },
+        (c) => {
+          gsap.to(c.querySelectorAll(".tile"), { scale: 1, rotation: 0, duration: 0.6, overwrite: "auto" });
+          gsap.to(c, { y: 0, duration: 0.6, overwrite: "auto" });
+        }
+      );
+      hv(
+        ".abadge",
+        (c) => {
+          gsap.to(c.querySelectorAll(".tile"), { scale: 1.12, rotation: 6, duration: 0.6, ease: "back.out(2)", overwrite: "auto" });
+          gsap.to(c, { y: -3, duration: 0.5, overwrite: "auto" });
+        },
+        (c) => {
+          gsap.to(c.querySelectorAll(".tile"), { scale: 1, rotation: 0, duration: 0.6, overwrite: "auto" });
+          gsap.to(c, { y: 0, duration: 0.6, overwrite: "auto" });
+        }
+      );
+      hv(
+        ".sitem .prod",
+        (p) => gsap.to(p.querySelectorAll("svg"), { scale: 1.07, rotation: -2, duration: 0.8, ease: "power3.out", overwrite: "auto" }),
+        (p) => gsap.to(p.querySelectorAll("svg"), { scale: 1, rotation: 0, duration: 0.8, ease: "power3.out", overwrite: "auto" })
+      );
+      hv(
+        ".certp",
+        (cp) => gsap.to(cp.querySelectorAll(".in"), { scale: 0.985, duration: 0.8, overwrite: "auto" }),
+        (cp) => gsap.to(cp.querySelectorAll(".in"), { scale: 1, duration: 0.8, overwrite: "auto" })
+      );
+      hv(
+        ".pod",
+        (p) => gsap.to(p.querySelectorAll(".av"), { y: -6, scale: 1.06, duration: 0.6, ease: "back.out(2)", overwrite: "auto" }),
+        (p) => gsap.to(p.querySelectorAll(".av"), { y: 0, scale: 1, duration: 0.6, overwrite: "auto" })
+      );
+      hv(
+        ".p-av",
+        (p) => gsap.to(p.querySelectorAll(".ring-g"), { rotation: "+=140", duration: 1.2, ease: "power3.out", overwrite: "auto" }),
+        () => {}
+      );
+
+      // Pointer parallax on hero, ev, evfeat, swag, dev
+      const parallax = (card: Element | null, items: Array<[Element | null, number]>) => {
+        if (!card) return;
+        const S = items
+          .filter((it): it is [Element, number] => Boolean(it[0]))
+          .map(([el, k]) => ({
+            x: gsap.quickTo(el, "x", { duration: 1, ease: "power3.out" }),
+            y: gsap.quickTo(el, "y", { duration: 1, ease: "power3.out" }),
+            k,
+          }));
+        const onPMove = (e: Event) => {
+          const pe = e as PointerEvent;
+          const r = card.getBoundingClientRect();
+          const nx = (pe.clientX - r.left) / r.width - 0.5;
+          const ny = (pe.clientY - r.top) / r.height - 0.5;
+          S.forEach((s) => {
+            s.x(nx * s.k);
+            s.y(ny * s.k);
+          });
+        };
+        const onPLeave = () => S.forEach((s) => { s.x(0); s.y(0); });
+        card.addEventListener("pointermove", onPMove);
+        card.addEventListener("pointerleave", onPLeave);
+        cleanups.push(() => {
+          card.removeEventListener("pointermove", onPMove);
+          card.removeEventListener("pointerleave", onPLeave);
+        });
+      };
+
+      const K = (k: string) => document.querySelector(`.card[data-k="${k}"]`);
+      const hero = K("hero");
+      const ev = K("ev");
+      const evf = K("evfeat");
+      const sw2 = K("swag");
+      const dv = K("dev");
+      if (hero) parallax(hero, [[hero.querySelector(".hero-wash"), -28], [hero.querySelector(".hero-grid"), -12], [hero.querySelector(".dial"), 8]]);
+      if (ev) parallax(ev, [[ev.querySelector(".big"), -24], [ev.querySelector(".date"), 8]]);
+      if (evf) parallax(evf, [[evf.querySelector(".big"), -24], [evf.querySelector(".date"), 8]]);
+      if (sw2) parallax(sw2, [[sw2.querySelector(".prod svg"), 16]]);
+      if (dv) parallax(dv, [[dv.querySelector(".logo svg"), 8]]);
+    }
+
+    const fbTimer = setTimeout(() => {
+      root.classList.remove("pre");
+    }, 4000);
+
+    return () => {
+      clearTimeout(fbTimer);
+      ambientSweep.kill();
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("pointercancel", onPointerUp);
+      cleanups.forEach((fn) => fn());
+      if (viewKillRef.current) viewKillRef.current();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  // Theme change with View Transition
+  const handleThemeChange = (nextTheme: "light" | "dark", btn: HTMLButtonElement) => {
+    if (nextTheme === theme) return;
+    const root = document.documentElement;
+    const apply = (t: "light" | "dark") => {
+      root.setAttribute("data-theme", t);
+      setTheme(t);
+      try {
+        localStorage.setItem("gdg-theme", t);
+      } catch {
+        // ignore
+      }
+    };
+    const r = btn.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const ic = btn.querySelector(".ic");
+    if (ic && isAnim()) {
+      gsap.fromTo(ic, { rotation: -90, scale: 0.5 }, { rotation: 0, scale: 1, duration: 0.7, ease: "back.out(2)" });
+    }
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    if (docWithVT.startViewTransition && isAnim()) {
+      const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      const vt = docWithVT.startViewTransition(() => apply(nextTheme));
+      vt.ready.then(() => {
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 750, easing: "cubic-bezier(.65,0,.35,1)", pseudoElement: "::view-transition-new(root)" }
+        );
+      });
+    } else {
+      root.classList.add("fade");
+      apply(nextTheme);
+      setTimeout(() => root.classList.remove("fade"), 450);
+    }
+  };
+
+  // XP counter tween helper
+  const tweenXP = (fromXp: number, toXp: number) => {
+    if (!isAnim()) return;
+    requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLElement>("[data-xp]").forEach((el) => {
+        const o = { v: fromXp };
+        gsap.to(o, {
+          v: toXp,
+          duration: 1.1,
+          ease: "power3.out",
+          onUpdate: () => {
+            el.textContent = nf(Math.round(o.v));
+          },
+        });
+      });
+    });
+  };
+
+  const upcomingCount = EVENTS.filter((e) => e.st === "up").length;
+
+  return (
+    <>
+      <SvgSymbols />
+      <div className="scrim" id="scrim" onClick={closeDrawer} />
+      <ToastContainer toasts={toasts} />
+
+      <div className="app">
+        <Sidebar
+          currentRoute={cur}
+          compact={state.compact}
+          drawerOpen={drawerOpen}
+          upcomingCount={upcomingCount}
+          user={currentUser}
+          onNavigate={go}
+          onToggleCollapse={() => {
+            const next = !state.compact;
+            updateState((prev) => ({ ...prev, compact: next }));
+            applyCollapsed(next, true);
+          }}
+          onCloseDrawer={closeDrawer}
+          onLogout={async () => {
+            try {
+              await logoutUser();
+            } catch {
+              // ignore network errors on logout
+            }
+            router.push("/");
+          }}
+        />
+
+        <main className="main">
+          <Topbar
+            currentRoute={cur}
+            theme={theme}
+            notifEnabled={state.notif}
+            user={currentUser}
+            searchInputRef={searchInputRef}
+            onOpenDrawer={openDrawer}
+            onThemeChange={handleThemeChange}
+            onBellClick={(btn) => {
+              const ic = btn.querySelector(".ic");
+              if (ic && isAnim()) {
+                gsap.fromTo(
+                  ic,
+                  { rotation: 0 },
+                  {
+                    keyframes: [{ rotation: 24 }, { rotation: -20 }, { rotation: 14 }, { rotation: -8 }, { rotation: 0 }],
+                    duration: 0.9,
+                    ease: "power1.inOut",
+                    transformOrigin: "50% 8%",
+                  }
+                );
+              }
+              updateState((prev) => ({ ...prev, notif: false }));
+            }}
+            onNavigateProfile={() => go("profile")}
+          />
+
+          <DashboardView
+            active={cur === "dashboard"}
+            xp={state.xp}
+            onNavigate={go}
+            onToast={toast}
+          />
+
+          <EventsView
+            active={cur === "events"}
+            evTab={evTab}
+            registered={state.registered}
+            onTabChange={(v) => {
+              setEvTab(v);
+              requestAnimationFrame(() => listAnim(".ecard", document.getElementById("egrid")));
+            }}
+            onToggleReg={(id) => {
+              const isReg = state.registered.includes(id);
+              const nextReg = isReg ? state.registered.filter((x) => x !== id) : [...state.registered, id];
+              updateState((prev) => ({ ...prev, registered: nextReg }));
+              toast(isReg ? "Registration cancelled" : "You're registered!");
+            }}
+            onNavigate={go}
+            onToast={toast}
+          />
+
+          <AchievementsView
+            active={cur === "achievements"}
+            xp={state.xp}
+            bgTab={bgTab}
+            onTabChange={(v) => {
+              setBgTab(v);
+              requestAnimationFrame(() => listAnim(".abadge", document.getElementById("bgrid")));
+            }}
+            onNavigate={go}
+            onToast={toast}
+          />
+
+          <CertificatesView active={cur === "certificates"} onToast={toast} />
+
+          <LeaderboardView
+            active={cur === "leaderboard"}
+            lbTab={lbTab}
+            onTabChange={(v) => {
+              setLbTab(v);
+              requestAnimationFrame(() => {
+                if (!isAnim()) return;
+                const pod = document.getElementById("podium");
+                const tab = document.getElementById("ltable");
+                if (pod) {
+                  gsap.from(pod.querySelectorAll(".ped"), {
+                    scaleY: 0,
+                    transformOrigin: "50% 100%",
+                    duration: 1,
+                    stagger: 0.1,
+                    ease: "expo.out",
+                    clearProps: "transform",
+                  });
+                  gsap.from(pod.querySelectorAll(".pod .av"), {
+                    y: -30,
+                    opacity: 0,
+                    scale: 0.7,
+                    duration: 1,
+                    stagger: 0.1,
+                    ease: "back.out(1.6)",
+                    clearProps: "transform,opacity",
+                  });
+                  gsap.from(pod.querySelectorAll(".nm, .px, .crown"), {
+                    y: 10,
+                    opacity: 0,
+                    duration: 0.7,
+                    stagger: 0.05,
+                    clearProps: "transform,opacity",
+                  });
+                }
+                if (tab) {
+                  gsap.from(tab.querySelectorAll(".ltr-h, .ltr"), {
+                    y: 14,
+                    opacity: 0,
+                    duration: 0.7,
+                    stagger: 0.05,
+                    clearProps: "transform,opacity",
+                  });
+                }
+                document
+                  .querySelectorAll<HTMLElement>("#podium [data-count], #ltable [data-count]")
+                  .forEach((el) => countAnim(el, 1.3));
+              });
+            }}
+          />
+
+          <ProfileView
+            active={cur === "profile"}
+            user={currentUser}
+            onUserUpdated={setCurrentUser}
+            onToast={toast}
+          />
+
+          <SwagView
+            active={cur === "swag"}
+            xp={state.xp}
+            redeemed={state.redeemed}
+            onRedeem={(it: SwagItem) => {
+              if (state.redeemed.includes(it.id)) return;
+              if (state.xp < it.p) {
+                toast(`You need ${nf(it.p - state.xp)} more XP`);
+                return;
+              }
+              const oldXp = state.xp;
+              const nextXp = oldXp - it.p;
+              updateState((prev) => ({
+                ...prev,
+                xp: nextXp,
+                redeemed: [...prev.redeemed, it.id],
+              }));
+              tweenXP(oldXp, nextXp);
+              toast(`${it.n} redeemed · ${nf(nextXp)} XP left`);
+            }}
+          />
+
+          <SettingsView
+            active={cur === "settings"}
+            theme={theme}
+            compact={state.compact}
+            notif={state.notif}
+            onThemeTabChange={handleThemeChange}
+            onToggleCompact={() => {
+              const next = !state.compact;
+              updateState((prev) => ({ ...prev, compact: next }));
+              applyCollapsed(next, true);
+            }}
+            onToggleNotif={() => {
+              updateState((prev) => ({ ...prev, notif: !prev.notif }));
+            }}
+            onReset={() => {
+              const oldXp = state.xp;
+              const resetState: UserState = {
+                ...JSON.parse(JSON.stringify(DEF_USER_STATE)),
+                compact: state.compact,
+                notif: state.notif,
+              };
+              setState(resetState);
+              saveState(resetState);
+              tweenXP(oldXp, resetState.xp);
+              toast("Demo data reset");
+            }}
+          />
+        </main>
+      </div>
+    </>
+  );
+}
