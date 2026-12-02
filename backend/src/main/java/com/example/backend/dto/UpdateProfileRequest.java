@@ -1,7 +1,10 @@
 package com.example.backend.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 public record UpdateProfileRequest(
     @NotBlank(message = "Full name is required")
@@ -37,6 +40,9 @@ public record UpdateProfileRequest(
 
     @Size(max = 500, message = "Tech stack must be at most 500 characters")
     String techStack,
+
+    @Size(max = 20, message = "You can feature up to 20 projects")
+    List<@Valid FeaturedProjectDto> featuredProjects,
 
     @Size(max = 260000, message = "Profile image is too large")
     String avatarUrl,

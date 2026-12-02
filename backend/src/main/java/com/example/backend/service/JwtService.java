@@ -53,10 +53,14 @@ public class JwtService {
     }
 
     public String generateStateToken(String nonce) {
+        return generateStateToken(nonce, "google_oauth_state");
+    }
+
+    public String generateStateToken(String nonce, String purpose) {
         Instant now = Instant.now();
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("nonce", nonce);
-        claims.put("purpose", "google_oauth_state");
+        claims.put("purpose", purpose);
         claims.put("iat", now.getEpochSecond());
         claims.put("exp", now.plusSeconds(600).getEpochSecond());
         return signClaims(claims);
@@ -81,8 +85,12 @@ public class JwtService {
     }
 
     public boolean validateStateToken(String token, String expectedNonce) {
+        return validateStateToken(token, expectedNonce, "google_oauth_state");
+    }
+
+    public boolean validateStateToken(String token, String expectedNonce, String expectedPurpose) {
         return parseClaims(token)
-            .filter(claims -> "google_oauth_state".equals(claims.get("purpose")))
+            .filter(claims -> expectedPurpose.equals(claims.get("purpose")))
             .filter(claims -> expectedNonce != null && expectedNonce.equals(claims.get("nonce")))
             .isPresent();
     }
