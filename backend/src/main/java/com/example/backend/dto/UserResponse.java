@@ -3,6 +3,7 @@ package com.example.backend.dto;
 import com.example.backend.domain.AppUser;
 import com.example.backend.domain.AuthProvider;
 import com.example.backend.domain.UserRole;
+import com.example.backend.service.LevelCatalog;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,15 +33,30 @@ public record UserResponse(
     String githubUsername,
     Integer githubRepos,
     Integer githubCommits,
-    Integer githubContributions
+    Integer githubContributions,
+    int totalXp,
+    int level,
+    String levelName,
+    String levelTagline,
+    int levelMinXp,
+    Integer nextLevelXp,
+    Integer nextLevel,
+    String nextLevelName,
+    long eventsAttendedCount,
+    long badgesCount
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public static UserResponse from(AppUser user) {
+        return from(user, 0L, 0L);
+    }
+
+    public static UserResponse from(AppUser user, long eventsAttendedCount, long badgesCount) {
         String effectiveAvatar = (user.getAvatarData() != null && !user.getAvatarData().isBlank())
             ? user.getAvatarData()
             : user.getAvatarUrl();
         boolean githubConnected = user.getGithubUsername() != null && !user.getGithubUsername().isBlank();
+        LevelCatalog.LevelProgress progress = LevelCatalog.resolve(user.getTotalXp());
         return new UserResponse(
             user.getId(),
             user.getFullName(),
@@ -64,7 +80,17 @@ public record UserResponse(
             user.getGithubUsername(),
             user.getGithubRepos(),
             user.getGithubCommits(),
-            user.getGithubContributions()
+            user.getGithubContributions(),
+            progress.totalXp(),
+            progress.level(),
+            progress.name(),
+            progress.tagline(),
+            progress.minXp(),
+            progress.nextLevelXp(),
+            progress.nextLevel(),
+            progress.nextLevelName(),
+            eventsAttendedCount,
+            badgesCount
         );
     }
 

@@ -105,6 +105,9 @@ public class AppUser {
     @Column(name = "github_synced_at")
     private Instant githubSyncedAt;
 
+    @Column(name = "total_xp", nullable = false, columnDefinition = "integer default 0")
+    private int totalXp = 0;
+
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 

@@ -4,6 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import type { AuthUser } from "@/lib/auth";
 import { NAV_SECTIONS } from "../data";
+import { resolveLevelProgress } from "../levels";
 import type { UserRoute } from "../types";
 import { Icon } from "./SvgSymbols";
 import { UserAvatar } from "./UserAvatar";
@@ -67,6 +68,8 @@ export function Sidebar({
     return () => clearTimeout(t);
   }, [compact, drawerOpen]);
 
+  const levelInfo = resolveLevelProgress(user?.totalXp ?? 0);
+
   return (
     <aside className="sidebar" id="sidebar" aria-label="Main navigation">
       <div className="brand">
@@ -98,7 +101,9 @@ export function Sidebar({
             <br />
             {user?.fullName ? user.fullName.split(/\s+/)[0] : "Participant"}
           </h2>
-          <p>Level 7 · Code Explorer</p>
+          <p>
+            Level {levelInfo.level} · {levelInfo.name}
+          </p>
         </div>
         <nav className="nav" id="nav" ref={navRef}>
           <span className="ind" id="ind" ref={indRef}>
@@ -167,7 +172,9 @@ export function Sidebar({
           <UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} />
           <div>
             <b>{user?.fullName || "Participant"}</b>
-            <span className="s">{user?.department || "Level 7"}</span>
+            <span className="s">
+              {user?.department || `Level ${levelInfo.level}`}
+            </span>
           </div>
         </div>
       </div>

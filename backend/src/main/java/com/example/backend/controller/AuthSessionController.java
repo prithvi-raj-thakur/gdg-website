@@ -5,7 +5,10 @@ import com.example.backend.domain.AppUser;
 import com.example.backend.dto.UserResponse;
 import com.example.backend.exception.ApiException;
 import com.example.backend.repository.AppUserRepository;
+import com.example.backend.repository.EventRegistrationRepository;
+import com.example.backend.repository.UserBadgeAwardRepository;
 import com.example.backend.service.JwtService;
+import com.example.backend.service.XpService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,10 +28,22 @@ public class AuthSessionController {
 
     private final AppUserRepository userRepository;
     private final AppProperties appProperties;
+    private final XpService xpService;
+    private final EventRegistrationRepository registrationRepository;
+    private final UserBadgeAwardRepository badgeAwardRepository;
 
-    public AuthSessionController(AppUserRepository userRepository, AppProperties appProperties) {
+    public AuthSessionController(
+        AppUserRepository userRepository,
+        AppProperties appProperties,
+        XpService xpService,
+        EventRegistrationRepository registrationRepository,
+        UserBadgeAwardRepository badgeAwardRepository
+    ) {
         this.userRepository = userRepository;
         this.appProperties = appProperties;
+        this.xpService = xpService;
+        this.registrationRepository = registrationRepository;
+        this.badgeAwardRepository = badgeAwardRepository;
     }
 
     @GetMapping("/me")
@@ -44,7 +59,11 @@ public class AuthSessionController {
                 "User session is no longer valid."
             ));
 
-        return ResponseEntity.ok(UserResponse.from(user));
+        AppUser reconciled = xpService.reconcileProfileXp(user);
+        long eventsAttended = registrationRepository.countByUserIdAndAttendedTrue(reconciled.getId());
+        long badgesCount = badgeAwardRepository.countByUserId(reconciled.getId());
+
+        return ResponseEntity.ok(UserResponse.from(reconciled, eventsAttended, badgesCount));
     }
 
     @PostMapping("/logout")

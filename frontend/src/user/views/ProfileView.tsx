@@ -10,7 +10,7 @@ import {
   type AuthUser,
   type FeaturedProject,
 } from "@/lib/auth";
-import { formatGithubStat } from "../utils";
+import { formatGithubStat, nf } from "../utils";
 import { Card } from "../components/Card";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
@@ -105,9 +105,9 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
 
   const techChips = user?.techStack?.trim()
     ? user.techStack
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean)
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
     : [];
 
   const featuredProjects = user?.featuredProjects || [];
@@ -669,9 +669,7 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
               </span>
             </div>
             <div className="val">
-              <b className="num" data-count="8">
-                8
-              </b>
+              <b className="num">{nf(user?.eventsAttendedCount ?? 0)}</b>
             </div>
           </Card>
         </div>
