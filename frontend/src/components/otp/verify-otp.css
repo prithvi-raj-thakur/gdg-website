@@ -1,0 +1,811 @@
+/* GDG on Campus NSEC — Verify OTP Dark Theme (design.md tokens & .glow recipes) */
+
+html:has(.otp-page),
+body:has(.otp-page) {
+  margin: 0;
+  padding: 0;
+  background-color: #07070b;
+  overflow-x: hidden;
+}
+
+.otp-page {
+  --bg: #07070b;
+  --surface: #0e0f15;
+  --surface-2: #14161d;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --text: #eceef3;
+  --text-2: #b0b4bf;
+  --muted: #7a7f8d;
+  --accent: #7ea4ff;
+  --accent-2: #a3bdff;
+  --accent-soft: rgba(126, 164, 255, 0.11);
+  --accent-line: rgba(126, 164, 255, 0.32);
+  --blue: #8ab4f8;
+  --green: #81c995;
+  --green-soft: rgba(129, 201, 149, 0.12);
+  --green-line: rgba(129, 201, 149, 0.38);
+  --red: #f28b82;
+  --red-soft: rgba(242, 139, 130, 0.12);
+  --red-line: rgba(242, 139, 130, 0.38);
+  --card-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.055) inset,
+    0 24px 48px -28px rgba(0, 0, 0, 0.95);
+
+  color-scheme: dark;
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(56% 42% at 50% 42%, rgba(20, 76, 205, 0.09), transparent 72%);
+  color: var(--text);
+  font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+  position: relative;
+  overflow-x: hidden;
+}
+
+.otp-page *,
+.otp-page *::before,
+.otp-page *::after {
+  box-sizing: border-box;
+}
+
+/* Main Centered Stage */
+.otp-stage {
+  width: 100%;
+  max-width: 416px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 2;
+}
+
+/* BlobCard Shell */
+.otp-blob-card-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 21.5px;
+}
+
+.otp-blob-card-glow-ring {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 21.5px;
+  overflow: hidden;
+  z-index: 0;
+  opacity: 0.85;
+}
+
+.otp-glow-effect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.otp-glow-rotator {
+  position: absolute;
+  inset: -45%;
+  will-change: transform;
+}
+
+.otp-blob-card {
+  position: relative;
+  z-index: 1;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--surface);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 45%);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+}
+
+.otp-card-spot {
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(126, 164, 255, 0.12) 0%,
+    rgba(20, 76, 205, 0.04) 40%,
+    transparent 70%
+  );
+  transform: translate3d(-999px, -999px, 0);
+  transition: opacity 0.28s ease;
+}
+
+.otp-blob-card:hover .otp-card-spot {
+  opacity: 1;
+}
+
+/* Header with FluidBlobs + Clean Royal-Blue Top Bloom */
+.otp-card-header {
+  position: relative;
+  overflow: hidden;
+  background: #070a14;
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+}
+
+.otp-blobs-container {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.otp-blob-item {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.otp-card-header-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(7, 10, 20, 0.04) 0%,
+    rgba(14, 15, 21, 0.45) 58%,
+    var(--surface) 100%
+  );
+}
+
+/* Body overlaps into bottom of blob bloom cleanly */
+.otp-card-body {
+  position: relative;
+  z-index: 3;
+  margin-top: -54px;
+  padding: 0 28px 30px;
+}
+
+.otp-step-shell {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.otp-step-head {
+  width: 100%;
+  min-height: 82px;
+  margin-bottom: 22px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.otp-title {
+  margin: 0 0 8px;
+  font-size: 27px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  color: var(--text);
+}
+
+.otp-subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 280px;
+}
+
+.otp-subtitle strong {
+  color: var(--text);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+/* Banners */
+.otp-banner {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.otp-banner.ok {
+  background: var(--green-soft);
+  border: 1px solid var(--green-line);
+  color: var(--green);
+}
+
+.otp-banner.err {
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red);
+}
+
+/* Signature Dark Blue Glow Button (design.md §6.1) */
+.otp-glow-btn {
+  --k: 0.42;
+  --glow:
+    inset 0 calc(var(--k) * -80px) calc(var(--k) * 60px) calc(var(--k) * -30px) #144ccd,
+    inset 0 calc(var(--k) * -40px) calc(var(--k) * 30px) calc(var(--k) * -8px) rgba(102, 148, 255, 0.5),
+    inset 0 calc(var(--k) * -20px) calc(var(--k) * 20px) calc(var(--k) * -6px) rgba(255, 255, 255, 0.4),
+    inset 0 calc(var(--k) * 6px) calc(var(--k) * 6px) calc(var(--k) * -2px) rgba(35, 101, 255, 0.15);
+  width: 100%;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #0b1020, #05070d);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: var(--glow);
+  transition:
+    box-shadow 0.26s ease,
+    border-color 0.22s ease,
+    transform 0.15s ease,
+    opacity 0.2s ease;
+}
+
+.otp-glow-btn:hover:not(:disabled) {
+  --k: 0.58;
+  border-color: rgba(163, 189, 255, 0.26);
+}
+
+.otp-glow-btn:hover:not(:disabled) .otp-btn-arrow {
+  transform: translateX(3px);
+}
+
+.otp-glow-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.otp-glow-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.otp-btn-arrow {
+  display: inline-flex;
+  transition: transform 0.22s ease;
+}
+
+/* Ghost & Pill Action Buttons */
+.otp-btn-ghost {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.otp-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.otp-btn-ghost:active {
+  transform: scale(0.95);
+}
+
+.otp-btn-retry {
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red);
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.otp-btn-retry:hover {
+  background: rgba(242, 139, 130, 0.2);
+}
+
+.otp-btn-retry:active {
+  transform: scale(0.95);
+}
+
+/* Email Step Form */
+.otp-email-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.otp-conic-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+}
+
+.otp-conic-border {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.otp-conic-spin {
+  position: absolute;
+  inset: -150%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    #144ccd 18%,
+    #7ea4ff 28%,
+    transparent 48%
+  );
+  animation: otpConicSpin 1.8s linear infinite;
+}
+
+@keyframes otpConicSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.otp-email-input-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+}
+
+.otp-email-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--muted);
+  display: inline-flex;
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.otp-email-input-shell:focus-within .otp-email-icon {
+  color: var(--accent);
+}
+
+.otp-email-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 42px;
+  border-radius: 11px;
+  background: #090b11;
+  border: 1px solid var(--line-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.otp-email-input::placeholder {
+  color: var(--muted);
+}
+
+.otp-email-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.otp-email-input.has-value {
+  border-color: transparent;
+}
+
+.otp-email-input.has-error {
+  border-color: var(--red-line);
+  box-shadow: 0 0 0 3px var(--red-soft);
+}
+
+/* OTP 6-Digit Row + Collapse Animation Stage */
+.otp-interaction-stage {
+  position: relative;
+  width: 100%;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-digits-row {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.otp-digit-slot {
+  position: relative;
+  width: 46px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-digit-ring {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 14.5px;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.otp-digit-ring-spin {
+  position: absolute;
+  inset: -55%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    #144ccd 18%,
+    #7ea4ff 32%,
+    #a3bdff 40%,
+    transparent 56%
+  );
+  animation: otpConicSpin 1.6s linear infinite;
+}
+
+.otp-digit-input {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 21px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: #0a0c12;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  outline: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.otp-digit-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: #0e1322;
+}
+
+.otp-digit-input.filled {
+  border-color: rgba(126, 164, 255, 0.36);
+  color: var(--accent-2);
+  background: #0a0e1b;
+}
+
+.otp-digit-input.err {
+  border-color: var(--red-line);
+  color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-soft);
+}
+
+/* Collapse Outcome Badge (Success / Error rounded square) */
+.otp-outcome-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+}
+
+.otp-outcome-aura {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 999px;
+  filter: blur(26px);
+  opacity: 0;
+}
+
+.otp-outcome-aura.ok {
+  background: radial-gradient(circle, rgba(129, 201, 149, 0.28), rgba(42, 98, 240, 0.14), transparent 72%);
+}
+
+.otp-outcome-aura.err {
+  background: radial-gradient(circle, rgba(242, 139, 130, 0.26), transparent 72%);
+}
+
+.otp-outcome-tile {
+  position: relative;
+  z-index: 2;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: #0a0c12;
+  border: 1.5px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-outcome-tile.ok {
+  border-color: var(--green);
+  box-shadow:
+    0 0 28px rgba(129, 201, 149, 0.26),
+    inset 0 0 14px rgba(129, 201, 149, 0.12);
+}
+
+.otp-outcome-tile.err {
+  border-color: var(--red);
+  box-shadow:
+    0 0 26px rgba(242, 139, 130, 0.24),
+    inset 0 0 14px rgba(242, 139, 130, 0.12);
+}
+
+/* Centered Links Area inside Card (matches reference card spacing) */
+.otp-verify-actions {
+  width: 100%;
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.otp-resend-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.otp-text-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+
+.otp-text-btn:hover:not(:disabled) {
+  color: var(--accent-2);
+}
+
+.otp-text-btn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.otp-subtle-link {
+  background: transparent;
+  border: 0;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.otp-subtle-link:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.otp-back-footer-link {
+  margin-top: 6px;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-decoration: none;
+  letter-spacing: 0.01em;
+  transition: color 0.18s ease;
+}
+
+.otp-back-footer-link:hover {
+  color: var(--text);
+}
+
+.otp-verifying-hint {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--accent-2);
+}
+
+.otp-error-actions {
+  width: 100%;
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.otp-error-msg {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--red);
+}
+
+.otp-error-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Success Animation Full State */
+.otp-success-stage {
+  width: 100%;
+  padding: 20px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.otp-success-ring-box {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-success-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(126, 164, 255, 0.35), rgba(129, 201, 149, 0.25), transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.otp-success-caption {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.otp-success-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .otp-conic-spin,
+  .otp-digit-ring-spin {
+    animation: none !important;
+  }
+}
+
+/* Breakpoints (§5) */
+@media (max-width: 640px) {
+  .otp-page {
+    padding: 16px 14px;
+  }
+
+  .otp-blob-card {
+    border-radius: 18px;
+  }
+
+  .otp-card-header {
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+  }
+
+  .otp-card-body {
+    padding: 0 20px 26px;
+  }
+
+  .otp-title {
+    font-size: 25px;
+  }
+
+  .otp-digit-slot {
+    width: 42px;
+    height: 54px;
+  }
+
+  .otp-digit-input {
+    font-size: 19px;
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .otp-title {
+    font-size: 23px;
+  }
+
+  .otp-digits-row {
+    gap: 6px;
+  }
+
+  .otp-digit-slot {
+    width: 38px;
+    height: 50px;
+  }
+}
