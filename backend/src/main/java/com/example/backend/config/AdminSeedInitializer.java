@@ -25,12 +25,11 @@ public class AdminSeedInitializer implements ApplicationRunner {
     private final JdbcTemplate jdbcTemplate;
 
     public AdminSeedInitializer(
-        AppUserRepository userRepository,
-        PasswordEncoder passwordEncoder,
-        AppProperties appProperties,
-        DataSource dataSource,
-        JdbcTemplate jdbcTemplate
-    ) {
+            AppUserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            AppProperties appProperties,
+            DataSource dataSource,
+            JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.appProperties = appProperties;
@@ -100,20 +99,21 @@ public class AdminSeedInitializer implements ApplicationRunner {
         }
 
         String sql = "DO $$ "
-            + "DECLARE c_name text; "
-            + "BEGIN "
-            + "FOR c_name IN "
-            + "SELECT con.conname "
-            + "FROM pg_constraint con "
-            + "JOIN pg_class rel ON rel.oid = con.conrelid "
-            + "JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = ANY(con.conkey) "
-            + "WHERE rel.relname = 'app_users' AND con.contype = 'c' AND att.attname = 'role' "
-            + "LOOP "
-            + "EXECUTE format('ALTER TABLE app_users DROP CONSTRAINT IF EXISTS %I', c_name); "
-            + "END LOOP; "
-            + "END $$; "
-            + "ALTER TABLE app_users ADD CONSTRAINT app_users_role_check "
-            + "CHECK (role IN ('PARTICIPANT', 'CORE_TEAM', 'ADMIN'));";
+                + "DECLARE c_name text; "
+                + "BEGIN "
+                + "FOR c_name IN "
+                + "SELECT con.conname "
+                + "FROM pg_constraint con "
+                + "JOIN pg_class rel ON rel.oid = con.conrelid "
+                + "JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = ANY(con.conkey) "
+                + "WHERE rel.relname = 'app_users' AND con.contype = 'c' AND att.attname = 'role' "
+                + "LOOP "
+                + "EXECUTE format('ALTER TABLE app_users DROP CONSTRAINT IF EXISTS %I', c_name); "
+                + "END LOOP; "
+                + "END $$; "
+                + "ALTER TABLE app_users ADD CONSTRAINT app_users_role_check "
+                + "CHECK (role IN ('PARTICIPANT', 'CORE_TEAM', 'ADMIN'));";
         jdbcTemplate.execute(sql);
     }
 }
+// good morning
