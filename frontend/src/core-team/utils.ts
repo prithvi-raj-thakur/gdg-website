@@ -1,6 +1,7 @@
 import type React from "react";
+import type { CommunityEventItem, CreateCommunityEventPayload } from "@/lib/auth";
 import { CORE_EVENTS_STORAGE_KEY, GRADS, HUES, MONTHS } from "./data";
-import type { CoreEvent, EventMode } from "./types";
+import type { CoreEvent, EventCategory, EventMode, SpeakerEntry } from "./types";
 
 export function nf(n: number | string): string {
   return Number(n).toLocaleString("en-US");
@@ -65,10 +66,38 @@ export function sortCoreEvents(list: CoreEvent[]): CoreEvent[] {
 }
 
 export function xpRarity(x: number): [string, string] {
-  if (x >= 800) return ["Legendary", "trophy"];
-  if (x >= 500) return ["Epic", "rocket"];
-  if (x >= 250) return ["Rare", "bolt"];
+  if (x >= 85) return ["Legendary", "trophy"];
+  if (x >= 65) return ["Epic", "rocket"];
+  if (x >= 40) return ["Rare", "bolt"];
   return ["Common", "star"];
+}
+
+export function formatSpeakersSummary(source: {
+  speakers?: SpeakerEntry[];
+  spk?: string;
+  role?: string;
+}): string {
+  const cleaned = (source.speakers || [])
+    .map((s) => ({
+      name: (s.name || "").trim(),
+      role: (s.role || "").trim(),
+    }))
+    .filter((s) => s.name || s.role);
+
+  if (cleaned.length > 0) {
+    return cleaned
+      .map((s) => {
+        if (s.name && s.role) return `${s.name} (${s.role})`;
+        return s.name || s.role;
+      })
+      .join(", ");
+  }
+
+  const spk = (source.spk || "").trim();
+  const role = (source.role || "").trim();
+  if (!spk && !role) return "";
+  if (spk && role) return `${spk} · ${role}`;
+  return spk || role;
 }
 
 export function todayIso(): string {
@@ -133,4 +162,92 @@ export function downscaleImageFile(
     im.src = String(rd.result || "");
   };
   rd.readAsDataURL(file);
+}
+
+const CATEGORY_MAP: Record<string, EventCategory> = {
+  hackathon: "Hackathon",
+  hackathons: "Hackathon",
+  seminar: "Seminar",
+  seminars: "Seminar",
+  workshop: "Workshop",
+  workshops: "Workshop",
+  challenge: "Challenges",
+  challenges: "Challenges",
+};
+
+export function normalizeEventCategory(value?: string | null): EventCategory {
+  if (!value) return "Workshop";
+  const key = value.trim().toLowerCase();
+  return CATEGORY_MAP[key] || "Workshop";
+}
+
+function normalizeEventMode(value?: string | null): EventMode {
+  const key = (value || "").trim().toLowerCase();
+  if (key === "online") return "Online";
+  if (key === "hybrid") return "Hybrid";
+  return "Offline";
+}
+
+export function coreEventToPayload(ev: CoreEvent): CreateCommunityEventPayload {
+  const localDate = ev.date
+    ? new Date(`${ev.date}T${ev.time || "00:00"}`)
+    : new Date();
+  const eventDate = Number.isNaN(localDate.getTime())
+    ? new Date().toISOString()
+    : localDate.toISOString();
+
+  const cleanedSpeakers = (ev.speakers ?? [])
+    .map((s) => ({ name: s.name.trim(), role: s.role.trim() }))
+    .filter((s) => s.name || s.role);
+
+  return {
+    title: ev.name.trim(),
+    description: ev.desc.trim(),
+    category: normalizeEventCategory(ev.category),
+    eventDate,
+    eventTime: ev.time || undefined,
+    duration: ev.dur || undefined,
+    eventMode: ev.mode,
+    location: ev.venue.trim(),
+    coverImage: ev.img || undefined,
+    googleFormUrl: ev.googleFormUrl?.trim() || undefined,
+    keyPoints: ev.points.filter((p) => p.trim().length > 0),
+    speakers: cleanedSpeakers,
+    xpReward: Number(ev.xp),
+  };
+}
+
+export function apiEventToCoreEvent(item: CommunityEventItem): CoreEvent {
+  const d = new Date(item.eventDate);
+  const valid = !Number.isNaN(d.getTime());
+  const dateStr = valid
+    ? `${d.getFullYear()}-${("0" + (d.getMonth() + 1)).slice(-2)}-${("0" + d.getDate()).slice(-2)}`
+    : todayIso();
+  const derivedTime = valid
+    ? `${("0" + d.getHours()).slice(-2)}:${("0" + d.getMinutes()).slice(-2)}`
+    : "10:00";
+
+  const speakers: SpeakerEntry[] = (item.speakers ?? []).map((s) => ({
+    name: (s.name || "").trim(),
+    role: (s.role || "").trim(),
+  }));
+
+  return {
+    id: item.id,
+    img: item.coverImage || "",
+    name: item.title,
+    category: normalizeEventCategory(item.category),
+    desc: item.description || "",
+    googleFormUrl: item.googleFormUrl || undefined,
+    date: dateStr,
+    time: item.eventTime || derivedTime,
+    dur: item.duration || "1 hour",
+    mode: normalizeEventMode(item.eventMode),
+    venue: item.location || "",
+    points: Array.isArray(item.keyPoints) ? item.keyPoints : [],
+    speakers,
+    spk: speakers.map((s) => s.name).filter(Boolean).join(", "),
+    role: speakers.map((s) => s.role).filter(Boolean).join(", "),
+    xp: item.xpReward ?? 50,
+  };
 }

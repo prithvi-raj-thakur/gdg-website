@@ -29,7 +29,7 @@ public class AdminGamificationController {
 
     public record CreateEventRequest(
         @NotBlank @Size(max = 140) String title,
-        @Size(max = 500) String description,
+        @Size(max = 10000) String description,
         @Size(max = 40) String category,
         @NotNull Instant eventDate,
         @Size(max = 140) String location,

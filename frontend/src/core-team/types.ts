@@ -2,11 +2,20 @@ export type CoreRoute = "overview" | "events" | "leaderboard" | "profile";
 
 export type EventMode = "Offline" | "Online" | "Hybrid";
 
+export type EventCategory = "Hackathon" | "Seminar" | "Workshop" | "Challenges";
+
+export interface SpeakerEntry {
+  name: string;
+  role: string;
+}
+
 export interface CoreEvent {
   id: string;
   img: string;
   name: string;
+  category?: EventCategory;
   desc: string;
+  googleFormUrl?: string;
   date: string;
   time: string;
   dur: string;
@@ -15,13 +24,16 @@ export interface CoreEvent {
   points: string[];
   spk: string;
   role: string;
+  speakers?: SpeakerEntry[];
   xp: number;
 }
 
 export interface EventDraft {
   img: string;
   name: string;
+  category: EventCategory;
   desc: string;
+  googleFormUrl: string;
   date: string;
   time: string;
   dur: string;
@@ -30,6 +42,7 @@ export interface EventDraft {
   points: string[];
   spk: string;
   role: string;
+  speakers: SpeakerEntry[];
   xp: number;
 }
 

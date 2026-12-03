@@ -4,6 +4,7 @@ import com.example.backend.config.AdminSeedInitializer;
 import com.example.backend.config.AppProperties;
 import com.example.backend.controller.AdminCoreTeamAuthController;
 import com.example.backend.controller.AdminCoreTeamController;
+import com.example.backend.controller.EventController;
 import com.example.backend.domain.AppUser;
 import com.example.backend.domain.CoreTeamStatus;
 import com.example.backend.domain.UserRole;
@@ -31,6 +32,7 @@ class AdminAndCoreTeamTests {
     @Autowired private AdminCoreTeamController adminController;
     @Autowired private AdminSeedInitializer adminSeedInitializer;
     @Autowired private AppProperties appProperties;
+    @Autowired private EventController eventController;
 
     @Test
     void adminSeedLoginAndCoreTeamDashboardApprovalFlow() throws Exception {
@@ -123,7 +125,39 @@ class AdminAndCoreTeamTests {
         var rejected = adminController.rejectCoreTeamMember(adminAuth, reg2.getBody().user().id());
         assertEquals(CoreTeamStatus.REJECTED, rejected.getBody().status());
 
-        // 7. Admin can delete a Core Team member
+        // 7. Approved Core Team can publish events visible to participants & unverified cannot
+        var createdEv = eventController.createEvent(
+            coreAuth,
+            new EventController.CreateCommunityEventRequest(
+                "AI Hackathon 2026",
+                "Build AI projects across campus with Gemini and cloud tools.",
+                "Hackathon",
+                java.time.Instant.now().plusSeconds(86400),
+                "10:00",
+                "4 hours",
+                "Offline",
+                "NSEC Auditorium",
+                null,
+                "https://forms.gle/test123",
+                List.of("Free swag", "Mentorship"),
+                List.of(),
+                50,
+                "UPCOMING"
+            )
+        );
+        assertEquals(HttpStatus.CREATED, createdEv.getStatusCode());
+        assertNotNull(createdEv.getBody());
+        assertEquals("Hackathon", createdEv.getBody().category());
+        assertEquals("https://forms.gle/test123", createdEv.getBody().googleFormUrl());
+        assertEquals(50, createdEv.getBody().xpReward());
+
+        var listed = eventController.listEvents(adminAuth).getBody();
+        assertNotNull(listed);
+        assertTrue(listed.events().stream().anyMatch(e -> e.title().equals("AI Hackathon 2026")));
+
+        eventController.deleteEvent(coreAuth, createdEv.getBody().id());
+
+        // 8. Admin can delete a Core Team member
         var deletedRes = adminController.deleteCoreTeamMember(adminAuth, reg2.getBody().user().id());
         assertEquals(HttpStatus.OK, deletedRes.getStatusCode());
         assertTrue(userRepository.findById(reg2.getBody().user().id()).isEmpty());

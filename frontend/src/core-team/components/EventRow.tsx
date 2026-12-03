@@ -40,6 +40,7 @@ export function EventRow({ ev, index, withMenu = false, onView, onDelete }: Even
       </div>
 
       <div className="ev-pills">
+        {ev.category ? <span className="st mode">{ev.category}</span> : null}
         <span className={`st ${st}`}>{st}</span>
         <span className="st xp">+{nf(ev.xp)} XP</span>
       </div>

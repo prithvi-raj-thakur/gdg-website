@@ -91,13 +91,22 @@ export const WIZ_HINTS: string[] = [
   "Everything looks good? Launch it!",
 ];
 
-export const XP_PRESETS = [100, 200, 500, 1000] as const;
+export const EVENT_CATEGORIES = [
+  { value: "Hackathon", label: "Hackathon", sub: "Build sprint or competition", icon: "bolt", color: "ind" },
+  { value: "Seminar", label: "Seminar", sub: "Talk or panel session", icon: "mic", color: "blue" },
+  { value: "Workshop", label: "Workshop", sub: "Hands-on learning lab", icon: "layers", color: "green" },
+  { value: "Challenges", label: "Challenges", sub: "Tasks or coding challenges", icon: "flag", color: "yellow" },
+] as const;
+
+export const XP_PRESETS = [10, 25, 50, 75, 100] as const;
 
 export function createBlankDraft(): EventDraft {
   return {
     img: "",
     name: "",
+    category: "Workshop",
     desc: "",
+    googleFormUrl: "",
     date: "",
     time: "",
     dur: "1 hour",
@@ -106,6 +115,7 @@ export function createBlankDraft(): EventDraft {
     points: [],
     spk: "",
     role: "",
-    xp: 200,
+    speakers: [{ name: "", role: "" }],
+    xp: 50,
   };
 }

@@ -94,12 +94,36 @@ export interface CommunityEventItem {
   description: string | null;
   category: string;
   eventDate: string;
+  eventTime?: string | null;
+  duration?: string | null;
+  eventMode?: string | null;
   location: string | null;
+  coverImage?: string | null;
+  googleFormUrl?: string | null;
+  keyPoints?: string[];
+  speakers?: Array<{ name: string; role: string }>;
   xpReward: number;
   status: string;
   registered: boolean;
   attended: boolean;
   attendedAt: string | null;
+}
+
+export interface CreateCommunityEventPayload {
+  title: string;
+  description: string;
+  category: string;
+  eventDate: string;
+  eventTime?: string;
+  duration?: string;
+  eventMode?: string;
+  location?: string;
+  coverImage?: string;
+  googleFormUrl?: string;
+  keyPoints?: string[];
+  speakers?: Array<{ name: string; role: string }>;
+  xpReward: number;
+  status?: string;
 }
 
 export interface EventsResponse {
@@ -371,6 +395,24 @@ export async function fetchLeaderboard(
 
 export async function fetchEvents(): Promise<EventsResponse> {
   return requestJson<EventsResponse>("/api/events", { method: "GET" });
+}
+
+export async function createCommunityEvent(
+  payload: CreateCommunityEventPayload
+): Promise<CommunityEventItem> {
+  return requestJson<CommunityEventItem>("/api/events", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCommunityEvent(
+  eventId: string
+): Promise<{ deleted: boolean; eventId: string }> {
+  return requestJson<{ deleted: boolean; eventId: string }>(
+    `/api/events/${encodeURIComponent(eventId)}`,
+    { method: "DELETE" }
+  );
 }
 
 export async function registerForEvent(eventId: string): Promise<{ registered: boolean; eventId: string }> {

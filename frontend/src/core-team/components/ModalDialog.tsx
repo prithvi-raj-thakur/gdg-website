@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import type { CoreModalState } from "../types";
-import { fmtDate, fmtTime, gradVars, nf } from "../utils";
+import { fmtDate, fmtTime, formatSpeakersSummary, gradVars, nf } from "../utils";
 
 interface ModalDialogProps {
   modal: CoreModalState | null;
@@ -84,6 +84,7 @@ function ModalDialogInner({
                 <span className="st Upcoming">
                   {fmtDate(modal.event.date)} • {fmtTime(modal.event.time)}
                 </span>
+                <span className="st mode">{modal.event.category || "Workshop"}</span>
                 <span className="st mode">{modal.event.mode}</span>
                 <span className="st xp">+{nf(modal.event.xp)} XP</span>
               </div>
@@ -92,12 +93,22 @@ function ModalDialogInner({
                 <b style={{ overflowWrap: "anywhere" }}>{modal.event.venue}</b>
               </div>
               <div className="kv">
-                <span>Speaker</span>
-                <b>
-                  {modal.event.spk}
-                  {modal.event.role ? ` · ${modal.event.role}` : ""}
-                </b>
+                <span>Speaker(s)</span>
+                <b>{formatSpeakersSummary(modal.event) || "None (optional)"}</b>
               </div>
+              {modal.event.googleFormUrl?.trim() ? (
+                <div className="kv">
+                  <span>Google Form</span>
+                  <a
+                    href={modal.event.googleFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "var(--accent)", overflowWrap: "anywhere", fontWeight: 600 }}
+                  >
+                    {modal.event.googleFormUrl}
+                  </a>
+                </div>
+              ) : null}
               <ul>
                 {modal.event.points.map((pt, idx) => (
                   <li key={idx}>{pt}</li>

@@ -112,7 +112,12 @@ public class AdminSeedInitializer implements ApplicationRunner {
                 + "END LOOP; "
                 + "END $$; "
                 + "ALTER TABLE app_users ADD CONSTRAINT app_users_role_check "
-                + "CHECK (role IN ('PARTICIPANT', 'CORE_TEAM', 'ADMIN'));";
+                + "CHECK (role IN ('PARTICIPANT', 'CORE_TEAM', 'ADMIN')); "
+                + "DO $$ BEGIN "
+                + "IF to_regclass('public.community_events') IS NOT NULL THEN "
+                + "ALTER TABLE community_events ALTER COLUMN description TYPE TEXT; "
+                + "END IF; "
+                + "END $$;";
         jdbcTemplate.execute(sql);
     }
 }

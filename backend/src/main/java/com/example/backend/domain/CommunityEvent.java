@@ -22,17 +22,38 @@ public class CommunityEvent {
     @Column(nullable = false, length = 140)
     private String title;
 
-    @Column(length = 500)
+    @Column(columnDefinition = "TEXT")
     private String description;
 
     @Column(nullable = false, length = 40)
-    private String category = "workshop";
+    private String category = "Workshop";
 
     @Column(name = "event_date", nullable = false)
     private Instant eventDate;
 
+    @Column(name = "event_time", length = 20)
+    private String eventTime;
+
+    @Column(length = 40)
+    private String duration;
+
+    @Column(name = "event_mode", length = 30)
+    private String eventMode;
+
     @Column(length = 140)
     private String location;
+
+    @Column(name = "cover_image", columnDefinition = "TEXT")
+    private String coverImage;
+
+    @Column(name = "google_form_url", length = 500)
+    private String googleFormUrl;
+
+    @Column(name = "key_points", columnDefinition = "TEXT")
+    private String keyPoints;
+
+    @Column(name = "speakers_json", columnDefinition = "TEXT")
+    private String speakersJson;
 
     @Column(name = "xp_reward", nullable = false)
     private int xpReward = 0;

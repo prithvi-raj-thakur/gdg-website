@@ -1598,7 +1598,10 @@
             display: none;
             flex-direction: column;
             background: var(--bg);
-            overflow: hidden;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            outline: none;
         }
 
         .wiz.on {
@@ -1607,7 +1610,7 @@
 
         .wiz::before {
             content: '';
-            position: absolute;
+            position: fixed;
             inset: 0;
             pointer-events: none;
             background:
@@ -1623,7 +1626,7 @@
 
         .wiz::after {
             content: '';
-            position: absolute;
+            position: fixed;
             inset: 0;
             pointer-events: none;
             background-image: radial-gradient(var(--line-2) 1px, transparent 1px);
@@ -1639,12 +1642,16 @@
         }
 
         .wz-top {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            flex: none;
             display: flex;
             align-items: center;
             gap: 16px;
             padding: 16px 32px;
             border-bottom: 1px solid var(--line);
-            background: color-mix(in srgb, var(--bg) 70%, transparent);
+            background: color-mix(in srgb, var(--bg) 78%, transparent);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
         }
@@ -1745,20 +1752,21 @@
         }
 
         .wz-body {
-            flex: 1;
-            min-height: 0;
+            flex: 1 0 auto;
             display: grid;
             grid-template-columns: 250px minmax(0, 1fr) 360px;
+            align-items: start;
             gap: 28px;
-            padding: 28px 32px 8px;
+            padding: 28px 32px 32px;
             max-width: 1560px;
             width: 100%;
             margin: 0 auto;
-            overflow: hidden;
+            overflow: visible;
         }
 
         .wz-steps {
-            position: relative;
+            position: sticky;
+            top: 96px;
             padding-top: 6px;
         }
 
@@ -1890,16 +1898,13 @@
 
         .wz-main {
             min-width: 0;
-            min-height: 0;
             display: flex;
             flex-direction: column;
         }
 
         .wz-card {
-            flex: 1;
-            min-height: 0;
             position: relative;
-            overflow: hidden;
+            overflow: visible;
             background-color: var(--surface);
             background-image: var(--card-grad);
             border: 1px solid var(--line);
@@ -1910,11 +1915,7 @@
         }
 
         .wz-scroll {
-            flex: 1;
-            min-height: 0;
-            overflow-y: auto;
             padding: 34px 38px 24px;
-            scrollbar-width: thin;
         }
 
         .pane {
@@ -2228,6 +2229,10 @@
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 12px;
+        }
+
+        .modes.four {
+            grid-template-columns: repeat(2, 1fr);
         }
 
         .mode {
@@ -2622,13 +2627,19 @@
         }
 
         .wz-foot {
+            position: sticky;
+            bottom: 0;
+            z-index: 5;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 14px;
             padding: 16px 38px;
             border-top: 1px solid var(--line);
-            background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+            border-radius: 0 0 24px 24px;
+            background: color-mix(in srgb, var(--surface) 90%, transparent);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
         }
 
         .wz-foot .hint {
@@ -2706,14 +2717,7 @@
             display: flex;
             flex-direction: column;
             gap: 16px;
-            min-height: 0;
-            overflow-y: auto;
-            scrollbar-width: none;
             padding-bottom: 6px;
-        }
-
-        .wz-side::-webkit-scrollbar {
-            display: none;
         }
 
         .pv {
@@ -3023,9 +3027,9 @@
 
         /* success */
         .win {
-            position: absolute;
+            position: fixed;
             inset: 0;
-            z-index: 10;
+            z-index: 410;
             display: none;
             align-items: center;
             justify-content: center;
@@ -3033,7 +3037,7 @@
             background: color-mix(in srgb, var(--bg) 88%, transparent);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
-            overflow: hidden;
+            overflow-y: auto;
         }
 
         .win.on {
@@ -3159,11 +3163,11 @@
 
             .wz-body {
                 grid-template-columns: minmax(0, 1fr);
-                overflow-y: auto;
-                padding: 18px 20px 8px;
+                padding: 18px 20px 28px;
             }
 
             .wz-steps {
+                position: static;
                 display: flex;
                 gap: 8px;
                 overflow-x: auto;

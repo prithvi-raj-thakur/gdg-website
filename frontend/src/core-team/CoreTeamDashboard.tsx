@@ -23,6 +23,8 @@ import type {
   CoreToastItem,
 } from "./types";
 import {
+  apiEventToCoreEvent,
+  coreEventToPayload,
   eventStatus,
   loadStoredEvents,
   saveStoredEvents,
@@ -30,7 +32,10 @@ import {
   uid,
 } from "./utils";
 import {
+  createCommunityEvent,
+  deleteCommunityEvent,
   fetchCurrentUser,
+  fetchEvents,
   fetchLeaderboard,
   logoutUser,
   type AuthUser,
@@ -402,7 +407,7 @@ export default function CoreTeamDashboard() {
     return () => window.clearInterval(interval);
   }, [user]);
 
-  // Fetch live leaderboard when approved
+  // Fetch live leaderboard and events when approved
   useEffect(() => {
     if (!user || user.coreTeamStatus !== "APPROVED") return;
     let cancelled = false;
@@ -421,6 +426,18 @@ export default function CoreTeamDashboard() {
       .catch(() => {
         // keep BUILDERS fallback
       });
+
+    fetchEvents()
+      .then((res) => {
+        if (cancelled || !res?.events) return;
+        const synced = res.events.map(apiEventToCoreEvent);
+        setEvents(synced);
+        saveStoredEvents(synced);
+      })
+      .catch(() => {
+        // keep cached events if backend unavailable
+      });
+
     return () => {
       cancelled = true;
     };
@@ -809,7 +826,23 @@ export default function CoreTeamDashboard() {
                 confirmLabel: "Delete",
                 confirmCls: "bad",
                 cancelLabel: "Cancel",
-                onConfirm: () => {
+                onConfirm: async () => {
+                  const isUuid =
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                      ev.id
+                    );
+                  if (isUuid) {
+                    try {
+                      await deleteCommunityEvent(ev.id);
+                    } catch (err) {
+                      toast(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not delete event from server."
+                      );
+                      return;
+                    }
+                  }
                   const next = events.filter((x) => x.id !== ev.id);
                   setEvents(next);
                   saveStoredEvents(next);
@@ -851,12 +884,24 @@ export default function CoreTeamDashboard() {
             onConfirm: onConfirmDiscard,
           })
         }
-        onPublish={(newEv) => {
-          const next = [newEv, ...events];
-          setEvents(next);
-          saveStoredEvents(next, () =>
-            toast("Saved, but the image was too large to store")
-          );
+        onPublish={async (newEv) => {
+          try {
+            const created = await createCommunityEvent(coreEventToPayload(newEv));
+            const synced = apiEventToCoreEvent(created);
+            const next = [synced, ...events.filter((x) => x.id !== synced.id)];
+            setEvents(next);
+            saveStoredEvents(next, () =>
+              toast("Published! Image was too large for local cache")
+            );
+            return true;
+          } catch (err) {
+            toast(
+              err instanceof Error
+                ? err.message
+                : "Could not publish event. Please try again."
+            );
+            return false;
+          }
         }}
         onCloseComplete={(goToEvents) => {
           setWizOpen(false);

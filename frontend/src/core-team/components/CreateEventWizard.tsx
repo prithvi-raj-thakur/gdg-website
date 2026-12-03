@@ -6,15 +6,17 @@ import {
   PRESETS,
   SUGS,
   WIZ_HINTS,
+  EVENT_CATEGORIES,
   WIZ_STEPS,
   XP_PRESETS,
   createBlankDraft,
 } from "../data";
-import type { CoreEvent, EventDraft, EventMode } from "../types";
+import type { CoreEvent, EventCategory, EventDraft, EventMode, SpeakerEntry } from "../types";
 import {
   downscaleImageFile,
   fmtDate,
   fmtTime,
+  formatSpeakersSummary,
   gradVars,
   modeIcon,
   nf,
@@ -31,7 +33,7 @@ interface CreateEventWizardProps {
   hasModalOpen: boolean;
   onToast: (msg: string) => void;
   onRequestDiscardConfirm: (onConfirmDiscard: () => void) => void;
-  onPublish: (newEvent: CoreEvent) => void;
+  onPublish: (newEvent: CoreEvent) => Promise<boolean> | boolean | void;
   onCloseComplete: (goToEvents: boolean) => void;
 }
 
@@ -85,9 +87,10 @@ function CreateEventWizardInner({
   const [dateErrMsg, setDateErrMsg] = useState("Choose a date.");
   const [pointInput, setPointInput] = useState("");
   const [dragOver, setDragOver] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
   const [publishedInfo, setPublishedInfo] = useState<{ xp: number; name: string }>({
-    xp: 200,
+    xp: 50,
     name: "",
   });
   const [closing, setClosing] = useState(false);
@@ -106,7 +109,7 @@ function CreateEventWizardInner({
   const xpNumRef = useRef<HTMLElement>(null);
   const busyRef = useRef(false);
   const pctShownRef = useRef({ v: 0 });
-  const xpShownRef = useRef({ v: 200 });
+  const xpShownRef = useRef({ v: 50 });
   const prevStepRef = useRef(0);
   const prevCheckOkRef = useRef<boolean[]>(Array(10).fill(false));
   const prevSegOnRef = useRef(0);
@@ -115,14 +118,18 @@ function CreateEventWizardInner({
     typeof window !== "undefined" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  const hasAnySpeaker = draft.speakers.some((s) => s.name.trim() || s.role.trim());
+
   const dirty = Boolean(
     draft.img ||
       draft.name ||
       draft.desc ||
+      draft.googleFormUrl ||
       draft.date ||
       draft.time ||
       draft.venue ||
       draft.points.length ||
+      hasAnySpeaker ||
       draft.spk ||
       draft.role
   );
@@ -132,6 +139,7 @@ function CreateEventWizardInner({
     const wiz = wizRef.current;
     if (!wiz) return;
     document.body.classList.add("lock");
+    wiz.focus({ preventScroll: true });
 
     const anim = isAnim();
     if (anim) {
@@ -235,13 +243,13 @@ function CreateEventWizardInner({
     ["Cover image", Boolean(draft.img)],
     ["Name", draft.name.trim().length >= 3],
     ["Description", draft.desc.trim().length >= 10],
+    ["Google Form", Boolean(draft.googleFormUrl.trim())],
     ["Date & time", Boolean(draft.date && draft.time)],
     ["Venue / link", draft.venue.trim().length > 0],
     ["Key points", draft.points.length >= 1],
     ["3+ points", draft.points.length >= 3],
-    ["Speaker", draft.spk.trim().length > 0],
-    ["Designation", draft.role.trim().length > 0],
-    ["XP reward", Number(draft.xp) >= 100],
+    ["Speaker", hasAnySpeaker],
+    ["XP reward", Number(draft.xp) >= 10],
   ];
   const passedCount = checks.filter((c) => c[1]).length;
   const pct = Math.round((passedCount / checks.length) * 100);
@@ -388,6 +396,25 @@ function CreateEventWizardInner({
         } else {
           nextErrs.desc = false;
         }
+        const rawFormUrl = currentDraft.googleFormUrl.trim();
+        if (rawFormUrl) {
+          const normalized = /^https?:\/\//i.test(rawFormUrl) ? rawFormUrl : `https://${rawFormUrl}`;
+          let validFormUrl = true;
+          try {
+            const parsed = new URL(normalized);
+            validFormUrl = parsed.protocol === "http:" || parsed.protocol === "https:";
+          } catch {
+            validFormUrl = false;
+          }
+          if (!validFormUrl) {
+            bad.push("formUrl");
+            nextErrs.formUrl = true;
+          } else {
+            nextErrs.formUrl = false;
+          }
+        } else {
+          nextErrs.formUrl = false;
+        }
       }
       if (s === 1) {
         const pastDate = Boolean(currentDraft.date && currentDraft.date < todayIso());
@@ -419,14 +446,7 @@ function CreateEventWizardInner({
           nextErrs.points = false;
         }
       }
-      if (s === 3) {
-        if (!currentDraft.spk.trim()) {
-          bad.push("spk");
-          nextErrs.spk = true;
-        } else {
-          nextErrs.spk = false;
-        }
-      }
+      // Step 3 (Speaker & XP): speaker is optional; XP slider is bounded 10-100 step 5
 
       setErrors((prev) => ({ ...prev, ...nextErrs }));
 
@@ -479,6 +499,7 @@ function CreateEventWizardInner({
         setStep(dest);
         setMaxStep((m) => Math.max(m, dest));
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        if (wizRef.current) wizRef.current.scrollTop = 0;
 
         requestAnimationFrame(() => {
           const inPane = wizRef.current?.querySelector(`.pane[data-pane="${dest}"]`) as HTMLElement | null;
@@ -537,29 +558,55 @@ function CreateEventWizardInner({
     [step, validateStep]
   );
 
-  const handlePublish = useCallback(() => {
+  const handlePublish = useCallback(async () => {
+    if (publishing) return;
     for (let k = 0; k <= 3; k++) {
       if (!validateStep(k)) {
         gotoStep(k, true);
         return;
       }
     }
+    const cleanedSpeakers: SpeakerEntry[] = draft.speakers
+      .map((s) => ({ name: s.name.trim(), role: s.role.trim() }))
+      .filter((s) => s.name || s.role);
+    const rawFormUrl = draft.googleFormUrl.trim();
+    const normalizedFormUrl = rawFormUrl
+      ? /^https?:\/\//i.test(rawFormUrl)
+        ? rawFormUrl
+        : `https://${rawFormUrl}`
+      : "";
+
     const newEv: CoreEvent = {
       id: uid(),
       img: draft.img,
       name: draft.name.trim(),
+      category: draft.category,
       desc: draft.desc.trim(),
+      googleFormUrl: normalizedFormUrl || undefined,
       date: draft.date,
       time: draft.time,
       dur: draft.dur,
       mode: draft.mode,
       venue: draft.venue.trim(),
       points: draft.points.slice(),
-      spk: draft.spk.trim(),
-      role: draft.role.trim(),
+      speakers: cleanedSpeakers,
+      spk: cleanedSpeakers.map((s) => s.name).filter(Boolean).join(", "),
+      role: cleanedSpeakers.map((s) => s.role).filter(Boolean).join(", "),
       xp: Number(draft.xp),
     };
-    onPublish(newEv);
+
+    setPublishing(true);
+    let ok = true;
+    try {
+      const res = await onPublish(newEv);
+      if (res === false) ok = false;
+    } catch {
+      ok = false;
+    } finally {
+      setPublishing(false);
+    }
+    if (!ok) return;
+
     setPublishedInfo({ xp: Number(draft.xp), name: draft.name.trim() });
     setPublished(true);
 
@@ -614,7 +661,7 @@ function CreateEventWizardInner({
         );
       }
     });
-  }, [draft, gotoStep, onPublish, validateStep]);
+  }, [draft, gotoStep, onPublish, publishing, validateStep]);
 
   // Keyboard shortcuts while wizard is open
   useEffect(() => {
@@ -724,29 +771,43 @@ function CreateEventWizardInner({
     setMaxStep(0);
     setErrors({});
     setPointInput("");
+    setPublishing(false);
     setPublished(false);
     setDropBroken(false);
     setPvBroken(false);
     prevCheckOkRef.current = Array(10).fill(false);
     prevSegOnRef.current = 0;
     pctShownRef.current.v = 0;
-    xpShownRef.current.v = 200;
+    xpShownRef.current.v = 50;
     setResetSeq((s) => s + 1);
   };
 
   const isOnline = draft.mode === "Online";
   const hasName = draft.name.trim();
   const hasDesc = draft.desc.trim();
+  const speakerSummary = formatSpeakersSummary(draft);
+  const firstSpeakerName =
+    draft.speakers.find((s) => s.name.trim())?.name.trim() ||
+    draft.spk.trim() ||
+    "";
   const dtText = draft.date
     ? `${fmtDate(draft.date)}${draft.time ? ` • ${fmtTime(draft.time)}` : ""}`
     : "";
-  const xpPct = ((draft.xp - 50) / 950) * 100;
+  const xpPct = Math.min(100, Math.max(0, ((draft.xp - 10) / 90) * 100));
   const [rarityLabel, rarityIcon] = xpRarity(draft.xp);
   const availableSugs = SUGS.filter((s) => !draft.points.includes(s)).slice(0, 5);
 
   const reviewRows: Array<[string, string, string, string, number]> = [
     ["Event", draft.name, "type", "ind", 0],
+    ["Type", draft.category, "layers", "ind", 0],
     ["Description", draft.desc, "text", "blue", 0],
+    [
+      "Google Form",
+      draft.googleFormUrl.trim() || "None (optional)",
+      "link",
+      "ind",
+      0,
+    ],
     [
       "When",
       `${fmtDate(draft.date)} • ${fmtTime(draft.time)} • ${draft.dur}`,
@@ -769,8 +830,8 @@ function CreateEventWizardInner({
       2,
     ],
     [
-      "Speaker",
-      `${draft.spk}${draft.role ? ` · ${draft.role}` : ""}`,
+      "Speaker(s)",
+      speakerSummary || "None (optional)",
       "mic",
       "yellow",
       3,
@@ -789,6 +850,7 @@ function CreateEventWizardInner({
       ref={wizRef}
       className="wiz on"
       id="wiz"
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Create event"
@@ -989,14 +1051,44 @@ function CreateEventWizardInner({
                     <span className="msg">Give your event a name (at least 3 characters).</span>
                   </div>
 
+                  <div className="fld" data-f="category">
+                    <label>Type of event</label>
+                    <div className="modes four" role="radiogroup" aria-label="Type of event">
+                      {EVENT_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat.value}
+                          type="button"
+                          className={`mode${draft.category === cat.value ? " on" : ""}`}
+                          role="radio"
+                          aria-checked={draft.category === cat.value}
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              category: cat.value as EventCategory,
+                            }))
+                          }
+                        >
+                          <span className={`tile t-${cat.color}`}>
+                            <Icon name={cat.icon} />
+                          </span>
+                          <b>{cat.label}</b>
+                          <span>{cat.sub}</span>
+                          <span className="tick">
+                            <Icon name="check" />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className={`fld${errors.desc ? " err" : ""}`} data-f="desc">
                     <label>
-                      Description <small id="cDesc">{draft.desc.length} / 240</small>
+                      Description <small id="cDesc">{nf(draft.desc.length)} / 10,000</small>
                     </label>
                     <div className="inp">
                       <textarea
                         data-k="desc"
-                        maxLength={240}
+                        maxLength={10000}
                         placeholder="What will students learn, build or experience?"
                         value={draft.desc}
                         onChange={(e) => {
@@ -1007,6 +1099,28 @@ function CreateEventWizardInner({
                       />
                     </div>
                     <span className="msg">Add a short description (at least 10 characters).</span>
+                  </div>
+
+                  <div className={`fld${errors.formUrl ? " err" : ""}`} data-f="formUrl">
+                    <label>
+                      Google Form link <small>optional</small>
+                    </label>
+                    <div className="inp">
+                      <Icon name="link" />
+                      <input
+                        data-k="formUrl"
+                        type="url"
+                        placeholder="https://forms.gle/..."
+                        autoComplete="off"
+                        value={draft.googleFormUrl}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setDraft((prev) => ({ ...prev, googleFormUrl: v }));
+                          clearErr("formUrl");
+                        }}
+                      />
+                    </div>
+                    <span className="msg">Enter a valid http:// or https:// Google Form URL.</span>
                   </div>
                 </div>
               </div>
@@ -1262,52 +1376,122 @@ function CreateEventWizardInner({
                   Who&apos;s leading &amp; <span>what do they earn?</span>
                 </h3>
                 <p className="lead">
-                  Add the speaker and set the XP attendees receive after they attend.
+                  Optionally add one or more speakers, and set the XP attendees earn (10–100 XP).
                 </p>
 
-                <div className="spk">
-                  <div className="spk-av" id="spkAv">
-                    {(draft.spk.trim().charAt(0) || "?").toUpperCase()}
-                  </div>
-                  <div className="fgrid" style={{ gridTemplateColumns: "1fr" }}>
-                    <div
-                      className={`fld${errors.spk ? " err" : ""}`}
-                      data-f="spk"
-                      style={{ gridColumn: "span 1" }}
-                    >
-                      <label>Speaker name</label>
-                      <div className="inp">
-                        <Icon name="mic" />
-                        <input
-                          data-k="spk"
-                          placeholder="e.g. Aarav Mehta"
-                          autoComplete="off"
-                          value={draft.spk}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            setDraft((prev) => ({ ...prev, spk: v }));
-                            if (v.trim()) clearErr("spk");
-                          }}
-                        />
+                <div style={{ display: "grid", gap: 14 }}>
+                  {draft.speakers.map((sp, idx) => (
+                    <div key={idx} className="spk">
+                      <div className="spk-av" id={idx === 0 ? "spkAv" : undefined}>
+                        {(sp.name.trim().charAt(0) || "?").toUpperCase()}
                       </div>
-                      <span className="msg">Add the speaker&apos;s name.</span>
-                    </div>
+                      <div className="fgrid" style={{ gridTemplateColumns: "1fr" }}>
+                        <div className="fld" style={{ gridColumn: "span 1" }}>
+                          <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <span>
+                              {draft.speakers.length > 1
+                                ? `Speaker ${idx + 1} name`
+                                : "Speaker name"}{" "}
+                              <small>optional</small>
+                            </span>
+                            {(draft.speakers.length > 1 || sp.name || sp.role) && (
+                              <button
+                                type="button"
+                                className="btn ghost sm"
+                                style={{ height: 26, padding: "0 10px", fontSize: 11.5 }}
+                                onClick={() => {
+                                  setDraft((prev) => {
+                                    const nextSpeakers =
+                                      prev.speakers.length > 1
+                                        ? prev.speakers.filter((_, i) => i !== idx)
+                                        : [{ name: "", role: "" }];
+                                    return {
+                                      ...prev,
+                                      speakers: nextSpeakers,
+                                      spk: nextSpeakers.map((x) => x.name.trim()).filter(Boolean).join(", "),
+                                      role: nextSpeakers.map((x) => x.role.trim()).filter(Boolean).join(", "),
+                                    };
+                                  });
+                                }}
+                              >
+                                <Icon name="trash" />
+                                {draft.speakers.length > 1 ? "Remove" : "Clear"}
+                              </button>
+                            )}
+                          </label>
+                          <div className="inp">
+                            <Icon name="mic" />
+                            <input
+                              data-k={idx === 0 ? "spk" : undefined}
+                              placeholder="e.g. Aarav Mehta"
+                              autoComplete="off"
+                              value={sp.name}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setDraft((prev) => {
+                                  const nextSpeakers = prev.speakers.map((item, i) =>
+                                    i === idx ? { ...item, name: v } : item
+                                  );
+                                  return {
+                                    ...prev,
+                                    speakers: nextSpeakers,
+                                    spk: nextSpeakers.map((x) => x.name.trim()).filter(Boolean).join(", "),
+                                  };
+                                });
+                              }}
+                            />
+                          </div>
+                        </div>
 
-                    <div className="fld" style={{ gridColumn: "span 1" }}>
-                      <label>
-                        Designation / organisation <small>optional</small>
-                      </label>
-                      <div className="inp">
-                        <Icon name="user" />
-                        <input
-                          data-k="role"
-                          placeholder="e.g. Google Developer Expert"
-                          autoComplete="off"
-                          value={draft.role}
-                          onChange={(e) => setDraft((prev) => ({ ...prev, role: e.target.value }))}
-                        />
+                        <div className="fld" style={{ gridColumn: "span 1" }}>
+                          <label>
+                            Designation / organisation <small>optional</small>
+                          </label>
+                          <div className="inp">
+                            <Icon name="user" />
+                            <input
+                              data-k={idx === 0 ? "role" : undefined}
+                              placeholder="e.g. Google Developer Expert"
+                              autoComplete="off"
+                              value={sp.role}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setDraft((prev) => {
+                                  const nextSpeakers = prev.speakers.map((item, i) =>
+                                    i === idx ? { ...item, role: v } : item
+                                  );
+                                  return {
+                                    ...prev,
+                                    speakers: nextSpeakers,
+                                    role: nextSpeakers.map((x) => x.role.trim()).filter(Boolean).join(", "),
+                                  };
+                                });
+                              }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
+                  ))}
+
+                  <div>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => {
+                        if (draft.speakers.length >= 8) {
+                          onToast("You can add up to 8 speakers");
+                          return;
+                        }
+                        setDraft((prev) => ({
+                          ...prev,
+                          speakers: [...prev.speakers, { name: "", role: "" }],
+                        }));
+                      }}
+                    >
+                      <Icon name="plus" />
+                      Add Another Speaker
+                    </button>
                   </div>
                 </div>
 
@@ -1319,7 +1503,7 @@ function CreateEventWizardInner({
                       </div>
                       <div className="big">
                         <b id="xpNum" ref={xpNumRef}>
-                          200
+                          {draft.xp}
                         </b>
                         <span>XP</span>
                       </div>
@@ -1334,9 +1518,9 @@ function CreateEventWizardInner({
                     type="range"
                     className="range"
                     id="xpRange"
-                    min={50}
-                    max={1000}
-                    step={50}
+                    min={10}
+                    max={100}
+                    step={5}
                     value={draft.xp}
                     style={{ "--p": `${xpPct}%` } as React.CSSProperties}
                     onChange={(e) =>
@@ -1345,11 +1529,11 @@ function CreateEventWizardInner({
                   />
 
                   <div className="ticks">
-                    <span>50</span>
-                    <span>250</span>
-                    <span>500</span>
-                    <span>750</span>
-                    <span>1000</span>
+                    <span>10</span>
+                    <span>30</span>
+                    <span>55</span>
+                    <span>80</span>
+                    <span>100</span>
                   </div>
 
                   <div className="xppre" id="xpPre">
@@ -1433,13 +1617,18 @@ function CreateEventWizardInner({
                   type="button"
                   className="wz-next"
                   id="wzNext"
+                  disabled={publishing}
                   onClick={() => {
                     if (step === WIZ_STEPS.length - 1) handlePublish();
                     else gotoStep(step + 1);
                   }}
                 >
                   <span id="wzNextL">
-                    {step === WIZ_STEPS.length - 1 ? "Publish Event" : "Continue"}
+                    {step === WIZ_STEPS.length - 1
+                      ? publishing
+                        ? "Publishing..."
+                        : "Publish Event"
+                      : "Continue"}
                   </span>
                   <Icon name="arrow" />
                 </button>
@@ -1509,6 +1698,7 @@ function CreateEventWizardInner({
               ) : null}
               <LogoMini />
               <div className="chips">
+                <span className="chip">{draft.category}</span>
                 <span className="chip">
                   <Icon name={modeIcon(draft.mode)} />
                   {draft.mode}
@@ -1549,18 +1739,20 @@ function CreateEventWizardInner({
                       : "Key points"}
                   </span>
                 </div>
+                {draft.googleFormUrl.trim() ? (
+                  <div>
+                    <Icon name="link" />
+                    <span>Google Form linked</span>
+                  </div>
+                ) : null}
               </div>
             </div>
 
             <div className="ft">
               <span className="av">
-                {(draft.spk.trim().charAt(0) || "?").toUpperCase()}
+                {(firstSpeakerName.charAt(0) || "?").toUpperCase()}
               </span>
-              <span>
-                {draft.spk.trim()
-                  ? `${draft.spk}${draft.role.trim() ? ` · ${draft.role}` : ""}`
-                  : "Speaker"}
-              </span>
+              <span>{speakerSummary || "Speaker (optional)"}</span>
             </div>
           </div>
 
