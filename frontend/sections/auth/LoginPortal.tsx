@@ -9,13 +9,16 @@ import SpecularButton from "@/components/SpecularButton";
 import {
   AuthApiError,
   getGoogleParticipantAuthUrl,
+  loginAdmin,
+  loginCoreTeam,
   loginParticipant,
+  registerCoreTeam,
   registerParticipant,
   resendVerificationEmail,
 } from "@/lib/auth";
 import "./login.css";
 
-export type RoleType = "participant" | "admin";
+export type RoleType = "participant" | "core-team" | "admin";
 export type AuthMode = "signin" | "signup";
 
 interface RoleConfig {
@@ -25,11 +28,25 @@ interface RoleConfig {
   titlePrimary: string;
   titleAccent: string;
   subtitle: string;
+  signupSubtitle: string;
   emailLabel: string;
   emailPlaceholder: string;
   signInText: string;
   signUpText: string;
 }
+
+const CORE_TEAM_DOMAINS = [
+  "Web Development",
+  "AI / ML",
+  "Social and Creative Media",
+  "Competitive Programming",
+  "Cyber Security",
+  "Blockchain",
+  "PR and Outreach",
+  "Cloud",
+  "Open Source",
+  "Lead Organizers",
+];
 
 const ROLES: Record<RoleType, RoleConfig> = {
   participant: {
@@ -39,26 +56,41 @@ const ROLES: Record<RoleType, RoleConfig> = {
     titlePrimary: "Participant",
     titleAccent: "Hub",
     subtitle: "Sign in to access workshops, hackathons, mentor sessions, and study jams.",
+    signupSubtitle: "Create your student account to register for workshops, join project teams, and get mentored.",
     emailLabel: "Email Address",
     emailPlaceholder: "student@nsec.ac.in or personal email",
     signInText: "Sign In as Participant",
     signUpText: "Join GDG as Participant",
   },
+  "core-team": {
+    key: "core-team",
+    name: "Core Team",
+    badge: "GDG Core Team · Domain Leads & Coordinators",
+    titlePrimary: "Core Team",
+    titleAccent: "Portal",
+    subtitle: "Sign in after your Core Team request has been verified by an Admin.",
+    signupSubtitle: "Apply as a Core Team member with your domain. Admin approval is required before access.",
+    emailLabel: "Core Team Email",
+    emailPlaceholder: "member@nsec.ac.in",
+    signInText: "Sign In to Core Team",
+    signUpText: "Register as Core Team",
+  },
   admin: {
     key: "admin",
-    name: "Admin / Core Team",
-    badge: "GDG Core Team · Chapter Operations & Console",
+    name: "Admin",
+    badge: "GDG Admin · Chapter Governance & Verification",
     titlePrimary: "Admin",
     titleAccent: "Console",
-    subtitle: "Lead console for hackathon evaluation, workshop scheduling, and speaker tracks.",
-    emailLabel: "Core Team Email",
-    emailPlaceholder: "lead.gdg@nsec.ac.in",
-    signInText: "Authorize Admin Session",
-    signUpText: "Apply for Core Team",
+    subtitle: "Authorized Admin sign-in to manage chapter operations and verify Core Team requests.",
+    signupSubtitle: "",
+    emailLabel: "Admin Email",
+    emailPlaceholder: "admin@gdgnsec.org",
+    signInText: "Sign In as Admin",
+    signUpText: "",
   },
 };
 
-const ROLE_KEYS: RoleType[] = ["participant", "admin"];
+const ROLE_KEYS: RoleType[] = ["participant", "core-team", "admin"];
 
 interface LoginPortalProps {
   initialRole?: RoleType | "college" | "official" | string;
@@ -74,10 +106,16 @@ export default function LoginPortal({
   onClose,
 }: LoginPortalProps) {
   const normalizedInitialRole: RoleType =
-    initialRole === "admin" || initialRole === "official" ? "admin" : "participant";
+    initialRole === "admin" || initialRole === "official"
+      ? "admin"
+      : initialRole === "core-team" || initialRole === "coreteam"
+        ? "core-team"
+        : "participant";
 
   const [role, setRole] = useState<RoleType>(normalizedInitialRole);
-  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [mode, setMode] = useState<AuthMode>(
+    normalizedInitialRole === "admin" ? "signin" : initialMode
+  );
 
   // Form fields
   const [name, setName] = useState("");
@@ -86,6 +124,7 @@ export default function LoginPortal({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [department, setDepartment] = useState("CSE");
   const [year, setYear] = useState("1st Year");
+  const [coreDomain, setCoreDomain] = useState(CORE_TEAM_DOMAINS[0]);
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [agreeTerms, setAgreeTerms] = useState(true);
@@ -101,7 +140,9 @@ export default function LoginPortal({
   const formBoxRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const currentRole = ROLES[role];
-  const isAdminComingSoon = role === "admin";
+  const effectiveMode: AuthMode = role === "admin" ? "signin" : mode;
+  const allowSignup = role !== "admin";
+  const showGoogleAuth = role === "participant";
 
   // Lock website/body scroll completely while auth portal is open
   useEffect(() => {
@@ -120,7 +161,6 @@ export default function LoginPortal({
     };
   }, []);
 
-  // GSAP micro-transition on role or mode change
   const triggerTransition = () => {
     if (formBoxRef.current) {
       const animEls = formBoxRef.current.querySelectorAll(".anim-target");
@@ -137,6 +177,9 @@ export default function LoginPortal({
   const switchRole = (newRole: RoleType) => {
     if (newRole === role) return;
     setRole(newRole);
+    if (newRole === "admin") {
+      setMode("signin");
+    }
     setAuthSuccess(null);
     setAuthError(null);
     setVerificationEmail(null);
@@ -144,6 +187,7 @@ export default function LoginPortal({
   };
 
   const switchMode = (newMode: AuthMode) => {
+    if (!allowSignup && newMode === "signup") return;
     if (newMode === mode) return;
     setMode(newMode);
     setAuthSuccess(null);
@@ -152,7 +196,6 @@ export default function LoginPortal({
     setTimeout(triggerTransition, 10);
   };
 
-  // Initial mount entrance animation and Escape key listener
   useEffect(() => {
     if (formBoxRef.current) {
       const animEls = formBoxRef.current.querySelectorAll(".anim-target");
@@ -198,20 +241,107 @@ export default function LoginPortal({
     setAuthError(null);
     setAuthSuccess(null);
 
-    if (isAdminComingSoon) {
-      setAuthError(
-        "Admin / Core Team login and registration are coming soon. Please use the Participant tab."
-      );
-      return;
-    }
-
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
       setAuthError("Please enter your email address.");
       return;
     }
 
-    if (mode === "signup") {
+    // 1. ADMIN SIGN IN ONLY
+    if (role === "admin") {
+      if (!password) {
+        setAuthError("Please enter your Admin password.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await loginAdmin({
+          email: trimmedEmail,
+          password,
+          keepSignedIn,
+        });
+        setAuthSuccess("Admin verified! Entering Admin Console...");
+        setTimeout(() => {
+          if (onClose) onClose();
+          router.push("/admin");
+        }, 250);
+      } catch (err) {
+        setAuthError(
+          err instanceof Error ? err.message : "Invalid Admin credentials."
+        );
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // 2. CORE TEAM SIGN UP (Name, Domain, Email, Password — no email OTP, Admin approval needed)
+    if (role === "core-team" && effectiveMode === "signup") {
+      if (!name.trim()) {
+        setAuthError("Please enter your full name.");
+        return;
+      }
+      if (!coreDomain.trim()) {
+        setAuthError("Please select your Core Team domain.");
+        return;
+      }
+      if (password.length < 8) {
+        setAuthError("Password must be at least 8 characters long.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setAuthError("Passwords do not match.");
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        await registerCoreTeam({
+          fullName: name.trim(),
+          domain: coreDomain.trim(),
+          email: trimmedEmail,
+          password,
+        });
+        setPassword("");
+        setConfirmPassword("");
+        if (onClose) onClose();
+        router.push("/core-team");
+      } catch (err) {
+        setAuthError(
+          err instanceof Error ? err.message : "Core Team registration failed."
+        );
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // 3. CORE TEAM SIGN IN
+    if (role === "core-team") {
+      if (!password) {
+        setAuthError("Please enter your password.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await loginCoreTeam({
+          email: trimmedEmail,
+          password,
+          keepSignedIn,
+        });
+        setTimeout(() => {
+          if (onClose) onClose();
+          router.push("/core-team");
+        }, 200);
+      } catch (err) {
+        setAuthError(
+          err instanceof Error ? err.message : "Unable to sign in to Core Team."
+        );
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // 4. PARTICIPANT SIGN UP
+    if (effectiveMode === "signup") {
       if (!name.trim()) {
         setAuthError("Please enter your full name.");
         return;
@@ -256,7 +386,7 @@ export default function LoginPortal({
       return;
     }
 
-    // Participant Sign In (email + password, no OTP)
+    // 5. PARTICIPANT SIGN IN
     if (!password) {
       setAuthError("Please enter your password.");
       return;
@@ -286,13 +416,7 @@ export default function LoginPortal({
   };
 
   const handleGoogleAuth = () => {
-    if (submitting) return;
-    if (isAdminComingSoon) {
-      setAuthError(
-        "Admin / Core Team Google authentication is coming soon. Please switch to Participant."
-      );
-      return;
-    }
+    if (submitting || role !== "participant") return;
     setAuthError(null);
     setSubmitting(true);
     window.location.href = getGoogleParticipantAuthUrl();
@@ -301,12 +425,10 @@ export default function LoginPortal({
   return (
     <div
       ref={pageRootRef}
-      className={`login-page-root mode-${mode} role-${role}`}
+      className={`login-page-root mode-${effectiveMode} role-${role}`}
       onWheel={(e) => e.stopPropagation()}
     >
-      {/* LEFT COLUMN: Strictly NO scroll in Sign In, smooth scroll in Sign Up */}
       <div className="login-left-col" onWheel={(e) => e.stopPropagation()}>
-        {/* Top Header Bar */}
         <header className="login-header-bar">
           <Link href="/" className="login-logo-link" title="GDG on Campus NSEC Kolkata">
             <svg width="28" height="18" viewBox="0 0 64 40" fill="none" aria-hidden="true">
@@ -321,7 +443,6 @@ export default function LoginPortal({
           </Link>
 
           <div className="login-header-actions">
-            {/* Desktop Role Toggle Pills (Participant vs Admin) */}
             <div className="login-role-pills">
               {ROLE_KEYS.map((k) => {
                 const isActive = k === role;
@@ -338,7 +459,6 @@ export default function LoginPortal({
               })}
             </div>
 
-            {/* Modal Close Button */}
             {onClose && (
               <button
                 type="button"
@@ -356,35 +476,34 @@ export default function LoginPortal({
           </div>
         </header>
 
-        {/* Form Main Area (Vertically centered, roomy, responsive) */}
         <main className="login-main-section">
           <div ref={formBoxRef} className="login-form-box">
-            {/* Mode Switch Pills (Sign In vs Sign Up) */}
-            <div className="login-mode-switch anim-target">
-              <button
-                type="button"
-                className={`login-mode-btn ${mode === "signin" ? "active" : ""}`}
-                onClick={() => switchMode("signin")}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                className={`login-mode-btn ${mode === "signup" ? "active" : ""}`}
-                onClick={() => switchMode("signup")}
-              >
-                Sign Up (Join)
-              </button>
-            </div>
+            {allowSignup && (
+              <div className="login-mode-switch anim-target">
+                <button
+                  type="button"
+                  className={`login-mode-btn ${effectiveMode === "signin" ? "active" : ""}`}
+                  onClick={() => switchMode("signin")}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  className={`login-mode-btn ${effectiveMode === "signup" ? "active" : ""}`}
+                  onClick={() => switchMode("signup")}
+                >
+                  Sign Up (Join)
+                </button>
+              </div>
+            )}
 
-            {/* Title & Badge */}
             <div className="login-badge anim-target">
               <span className="badge-dot" />
               <span>{currentRole.badge}</span>
             </div>
 
             <h1 className="login-title anim-target">
-              {mode === "signin" ? (
+              {effectiveMode === "signin" ? (
                 <>
                   Sign In to{" "}
                   <span className={role === "admin" ? "admin-title-accent" : "title-accent"}>
@@ -394,7 +513,7 @@ export default function LoginPortal({
               ) : (
                 <>
                   Join the{" "}
-                  <span className={role === "admin" ? "admin-title-accent" : "title-accent"}>
+                  <span className="title-accent">
                     {currentRole.titlePrimary} {currentRole.titleAccent}
                   </span>
                 </>
@@ -402,54 +521,9 @@ export default function LoginPortal({
             </h1>
 
             <p className="login-subtitle anim-target">
-              {mode === "signin"
-                ? currentRole.subtitle
-                : "Create your student account to register for workshops, join project teams, and get mentored."}
+              {effectiveMode === "signin" ? currentRole.subtitle : currentRole.signupSubtitle}
             </p>
 
-            {/* Admin Coming Soon Notice */}
-            {isAdminComingSoon && (
-              <div
-                className="anim-target"
-                style={{
-                  padding: "12px 16px",
-                  borderRadius: "12px",
-                  background: "#fef7e0",
-                  border: "1px solid #fbbc04",
-                  color: "#7a5900",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  marginBottom: "14px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                }}
-              >
-                <span>
-                  Admin / Core Team login and registration will be enabled soon. Only Participant accounts are active right now.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => switchRole("participant")}
-                  style={{
-                    flexShrink: 0,
-                    padding: "6px 12px",
-                    borderRadius: "999px",
-                    border: "1px solid #7a5900",
-                    background: "#ffffff",
-                    color: "#7a5900",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  Use Participant
-                </button>
-              </div>
-            )}
-
-            {/* Success Banner */}
             {authSuccess && (
               <div
                 className="anim-target"
@@ -495,7 +569,6 @@ export default function LoginPortal({
               </div>
             )}
 
-            {/* Error Banner */}
             {authError && (
               <div
                 className="anim-target"
@@ -558,10 +631,8 @@ export default function LoginPortal({
               </div>
             )}
 
-            {/* Form Fields */}
             <form onSubmit={handleSubmit} noValidate className="login-form-el">
-              {/* Full Name only on Sign Up */}
-              {mode === "signup" && (
+              {effectiveMode === "signup" && (
                 <div className="login-field anim-target">
                   <label className="field-label" htmlFor="auth-name">
                     Full Name
@@ -571,7 +642,6 @@ export default function LoginPortal({
                       id="auth-name"
                       type="text"
                       required
-                      disabled={isAdminComingSoon}
                       placeholder="e.g. Priyanshu Sharma"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -580,7 +650,27 @@ export default function LoginPortal({
                 </div>
               )}
 
-              {/* Email Address */}
+              {role === "core-team" && effectiveMode === "signup" && (
+                <div className="login-field anim-target">
+                  <label className="field-label" htmlFor="auth-domain">
+                    Core Team Domain
+                  </label>
+                  <div className="input-wrap">
+                    <select
+                      id="auth-domain"
+                      value={coreDomain}
+                      onChange={(e) => setCoreDomain(e.target.value)}
+                    >
+                      {CORE_TEAM_DOMAINS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div className="login-field anim-target">
                 <label className="field-label" htmlFor="auth-email">
                   {currentRole.emailLabel}
@@ -590,7 +680,6 @@ export default function LoginPortal({
                     id="auth-email"
                     type="email"
                     required
-                    disabled={isAdminComingSoon}
                     placeholder={currentRole.emailPlaceholder}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -598,8 +687,7 @@ export default function LoginPortal({
                 </div>
               </div>
 
-              {/* Department & Year: Side-by-side on Sign Up */}
-              {mode === "signup" && (
+              {role === "participant" && effectiveMode === "signup" && (
                 <div className="field-row-2 anim-target">
                   <div className="login-field">
                     <label className="field-label" htmlFor="auth-dept">
@@ -608,7 +696,6 @@ export default function LoginPortal({
                     <div className="input-wrap">
                       <select
                         id="auth-dept"
-                        disabled={isAdminComingSoon}
                         value={department}
                         onChange={(e) => setDepartment(e.target.value)}
                       >
@@ -629,7 +716,6 @@ export default function LoginPortal({
                     <div className="input-wrap">
                       <select
                         id="auth-year"
-                        disabled={isAdminComingSoon}
                         value={year}
                         onChange={(e) => setYear(e.target.value)}
                       >
@@ -643,8 +729,7 @@ export default function LoginPortal({
                 </div>
               )}
 
-              {/* Password Fields */}
-              {mode === "signup" ? (
+              {effectiveMode === "signup" ? (
                 <div className="field-row-2 anim-target">
                   <div className="login-field">
                     <label className="field-label" htmlFor="auth-pwd">
@@ -655,7 +740,6 @@ export default function LoginPortal({
                         id="auth-pwd"
                         type={showPassword ? "text" : "password"}
                         required
-                        disabled={isAdminComingSoon}
                         placeholder="Min. 8 characters"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -690,7 +774,6 @@ export default function LoginPortal({
                         id="auth-pwd-confirm"
                         type={showPassword ? "text" : "password"}
                         required
-                        disabled={isAdminComingSoon}
                         placeholder="Re-enter password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
@@ -708,7 +791,6 @@ export default function LoginPortal({
                       id="auth-pwd-single"
                       type={showPassword ? "text" : "password"}
                       required
-                      disabled={isAdminComingSoon}
                       placeholder="Enter password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -735,38 +817,42 @@ export default function LoginPortal({
                 </div>
               )}
 
-              {/* Aux Row: Remember me / Code of conduct */}
               <div className="login-aux-row anim-target">
-                {mode === "signin" ? (
+                {effectiveMode === "signin" ? (
                   <>
                     <label className="checkbox-wrap">
                       <input
                         type="checkbox"
-                        disabled={isAdminComingSoon}
                         checked={keepSignedIn}
                         onChange={(e) => setKeepSignedIn(e.target.checked)}
                       />
                       <span>Keep me signed in</span>
                     </label>
                     <span style={{ fontSize: "12px", color: "#8b88a8" }}>
-                      Email verified? Sign in directly
+                      {role === "core-team"
+                        ? "Admin verification required"
+                        : role === "admin"
+                          ? "Admin access only"
+                          : "Email verified? Sign in directly"}
                     </span>
                   </>
-                ) : (
+                ) : role === "participant" ? (
                   <label className="checkbox-wrap">
                     <input
                       type="checkbox"
                       required
-                      disabled={isAdminComingSoon}
                       checked={agreeTerms}
                       onChange={(e) => setAgreeTerms(e.target.checked)}
                     />
                     <span>I agree to the GDG Community Code of Conduct</span>
                   </label>
+                ) : (
+                  <span style={{ fontSize: "12px", color: "#746fb9", fontWeight: 500 }}>
+                    No email OTP needed — Admin approval unlocks access.
+                  </span>
                 )}
               </div>
 
-              {/* SpecularButton Submit Pill */}
               <div className="login-specular-wrap anim-target">
                 <SpecularButton
                   type="submit"
@@ -775,14 +861,14 @@ export default function LoginPortal({
                   tint="#100f26"
                   tintOpacity={1}
                   textColor="#ffffff"
-                  disabled={submitting || isAdminComingSoon}
+                  disabled={submitting}
                 >
                   <span className="submit-label-text">
                     {submitting
-                      ? mode === "signin"
+                      ? effectiveMode === "signin"
                         ? "Signing In..."
-                        : "Sending Verification..."
-                      : mode === "signin"
+                        : "Submitting..."
+                      : effectiveMode === "signin"
                         ? currentRole.signInText
                         : currentRole.signUpText}
                   </span>
@@ -790,59 +876,60 @@ export default function LoginPortal({
                 </SpecularButton>
               </div>
 
-              {/* Divider */}
-              <div className="login-divider anim-target">
-                <span>or continue with</span>
-              </div>
+              {showGoogleAuth && (
+                <>
+                  <div className="login-divider anim-target">
+                    <span>or continue with</span>
+                  </div>
 
-              {/* Sign in with Google Button */}
-              <button
-                type="button"
-                className="login-google-btn anim-target"
-                onClick={handleGoogleAuth}
-                disabled={submitting || isAdminComingSoon}
-              >
-                <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>Continue with Google</span>
-              </button>
+                  <button
+                    type="button"
+                    className="login-google-btn anim-target"
+                    onClick={handleGoogleAuth}
+                    disabled={submitting}
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                    <span>Continue with Google</span>
+                  </button>
+                </>
+              )}
 
-              {/* Mode switch link */}
-              <p className="login-register-prompt anim-target">
-                {mode === "signin" ? (
-                  <>
-                    Don&apos;t have an account?{" "}
-                    <button type="button" onClick={() => switchMode("signup")}>
-                      Sign up for free
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Already registered?{" "}
-                    <button type="button" onClick={() => switchMode("signin")}>
-                      Sign in to account
-                    </button>
-                  </>
-                )}
-              </p>
+              {allowSignup && (
+                <p className="login-register-prompt anim-target">
+                  {effectiveMode === "signin" ? (
+                    <>
+                      Don&apos;t have an account?{" "}
+                      <button type="button" onClick={() => switchMode("signup")}>
+                        {role === "core-team" ? "Register for Core Team" : "Sign up for free"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already registered?{" "}
+                      <button type="button" onClick={() => switchMode("signin")}>
+                        Sign in to account
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
             </form>
           </div>
         </main>
 
-        {/* Bottom Bar */}
         <footer className="login-bottom-bar">
           <span>© 2026 GDG on Campus NSEC · Developer Community Kolkata</span>
         </footer>
       </div>
 
-      {/* RIGHT COLUMN: Real Image Card with smooth GSAP animations */}
       <div className="login-right-col">
         <div className="login-image-card">
-          <LoginVisual role={role} mode={mode} />
+          <LoginVisual role={role} mode={effectiveMode} />
         </div>
       </div>
     </div>

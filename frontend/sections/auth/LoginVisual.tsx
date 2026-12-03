@@ -9,7 +9,17 @@ interface LoginVisualProps {
   mode?: "signin" | "signup";
 }
 
-const VISUAL_CONFIG = {
+const VISUAL_CONFIG: Record<
+  RoleType,
+  {
+    src: string;
+    alt: string;
+    tag: string;
+    quote: string;
+    subtext: string;
+    chips: string[];
+  }
+> = {
   participant: {
     src: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80",
     alt: "GDG on Campus NSEC - Student Developers collaborating at a hackathon",
@@ -18,13 +28,21 @@ const VISUAL_CONFIG = {
     subtext: "Netaji Subhash Engineering College · Kolkata",
     chips: ["2,400+ Members", "48+ Workshops", "Live Hackathons"],
   },
-  admin: {
+  "core-team": {
     src: "https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&w=1200&q=80",
-    alt: "GDG on Campus NSEC - Core Team & Leadership Conference",
-    tag: "CORE TEAM CONSOLE",
-    quote: "“Lead the chapter. Mentor future builders and shape campus tech culture.”",
-    subtext: "Core Team & Leadership Console · NSEC Kolkata",
-    chips: ["Lead Organizer", "Event Operations", "Mentorship Roster"],
+    alt: "GDG on Campus NSEC - Core Team Collaboration",
+    tag: "CORE TEAM PORTAL",
+    quote: "“Lead technical domains, mentor builders, and organize impactful campus events.”",
+    subtext: "Core Team · Requires Admin Verification",
+    chips: ["Domain Leads", "Event Operations", "Mentorship"],
+  },
+  admin: {
+    src: "https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1200&q=80",
+    alt: "GDG on Campus NSEC - Chapter Admin Console",
+    tag: "ADMIN CONSOLE",
+    quote: "“Verify core team leads, govern chapter operations, and oversee the community.”",
+    subtext: "Authorized Chapter Administrator · NSEC Kolkata",
+    chips: ["Core Team Approval", "Chapter Governance", "System Console"],
   },
 };
 
@@ -84,7 +102,7 @@ export default function LoginVisual({ role, mode = "signin" }: LoginVisualProps)
       }}
     >
       {/* Photo Layers with smooth GSAP / CSS crossfade */}
-      {(["participant", "admin"] as const).map((r) => {
+      {(["participant", "core-team", "admin"] as const).map((r) => {
         const isActive = role === r;
         const cfg = VISUAL_CONFIG[r];
         return (

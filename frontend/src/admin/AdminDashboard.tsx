@@ -1,9 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./admin.css";
+import {
+  approveCoreTeamRequest,
+  deleteCoreTeamMember,
+  fetchCoreTeamRequests,
+  fetchCurrentUser,
+  logoutUser,
+  rejectCoreTeamRequest,
+  type AuthUser,
+  type CoreTeamRequestItem,
+} from "@/lib/auth";
 import {
   DEF,
   EV_TYPES,
@@ -41,7 +52,6 @@ import { AchievementsView } from "./views/AchievementsView";
 import { CertificatesView } from "./views/CertificatesView";
 import { RewardsView } from "./views/RewardsView";
 import { WebsiteView } from "./views/WebsiteView";
-import { TeamView } from "./views/TeamView";
 import { SettingsView } from "./views/SettingsView";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -73,6 +83,7 @@ function saveState(next: AdminState): void {
 function routeFromHash(): AdminRoute {
   if (typeof window === "undefined") return "overview";
   const h = (window.location.hash || "").replace(/^#\/?/, "") as AdminRoute;
+  if (h === "team") return "community";
   return ROUTES[h] ? h : "overview";
 }
 
@@ -107,6 +118,10 @@ export default function AdminDashboard() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [growthSignal, setGrowthSignal] = useState(0);
   const [donutSignal, setDonutSignal] = useState(0);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [coreTeamRequests, setCoreTeamRequests] = useState<CoreTeamRequestItem[]>([]);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const router = useRouter();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInRef = useRef<HTMLInputElement>(null);
@@ -181,7 +196,132 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  const unread = !state.read && state.acts.some((a) => a.un);
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((user) => {
+        if (cancelled) return;
+        if (!user) {
+          router.replace("/login?role=admin");
+          return;
+        }
+        if (user.role === "PARTICIPANT") {
+          router.replace("/user");
+          return;
+        }
+        if (user.role === "CORE_TEAM") {
+          router.replace("/core-team");
+          return;
+        }
+        setCurrentUser(user);
+      })
+      .catch(() => {
+        // ignore transient network failure
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  const handleCoreTeamDecision = useCallback(
+    async (userId: string, decision: "approve" | "reject") => {
+      setBusyRequestId(userId);
+      try {
+        const updated =
+          decision === "approve"
+            ? await approveCoreTeamRequest(userId)
+            : await rejectCoreTeamRequest(userId);
+        setCoreTeamRequests((prev) =>
+          prev.map((item) => (item.id === userId ? updated : item))
+        );
+        addAct(
+          decision === "approve" ? "check" : "x",
+          decision === "approve" ? "green" : "red",
+          `${decision === "approve" ? "Accepted" : "Rejected"} Core Team: ${updated.fullName}`
+        );
+        toast(
+          decision === "approve"
+            ? `${updated.fullName} accepted as Core Team!`
+            : `${updated.fullName} request rejected.`
+        );
+      } catch (err) {
+        toast(
+          err instanceof Error
+            ? err.message
+            : `Failed to ${decision} Core Team request.`
+        );
+      } finally {
+        setBusyRequestId(null);
+      }
+    },
+    [addAct, toast]
+  );
+
+  const handleDeleteCoreTeam = useCallback(
+    async (userId: string) => {
+      setBusyRequestId(userId);
+      try {
+        await deleteCoreTeamMember(userId);
+        const removed = coreTeamRequests.find((x) => x.id === userId);
+        setCoreTeamRequests((prev) => prev.filter((item) => item.id !== userId));
+        addAct(
+          "x",
+          "red",
+          `Removed Core Team member: ${removed?.fullName || userId}`
+        );
+        toast(
+          removed
+            ? `${removed.fullName} removed from Core Team.`
+            : "Core Team member removed."
+        );
+      } catch (err) {
+        toast(
+          err instanceof Error
+            ? err.message
+            : "Failed to remove Core Team member."
+        );
+      } finally {
+        setBusyRequestId(null);
+      }
+    },
+    [addAct, coreTeamRequests, toast]
+  );
+
+  const handleAdminLogout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // ignore network errors on logout
+    }
+    router.push("/login?role=admin");
+  }, [router]);
+
+  useEffect(() => {
+    if (currentUser?.role !== "ADMIN") return;
+    let cancelled = false;
+    const syncRequests = () => {
+      fetchCoreTeamRequests()
+        .then((items) => {
+          if (!cancelled) setCoreTeamRequests(items);
+        })
+        .catch(() => {
+          // ignore transient failure
+        });
+    };
+    syncRequests();
+    const interval = window.setInterval(syncRequests, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [currentUser]);
+
+  const pendingCoreRequests = coreTeamRequests.filter(
+    (r) => r.status === "PENDING"
+  );
+  const unread =
+    pendingCoreRequests.length > 0 ||
+    (!state.read && state.acts.some((a) => a.un));
 
   // Helpers for GSAP animations
   const isAnim = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1338,6 +1478,12 @@ export default function AdminDashboard() {
           drawerOpen={drawerOpen}
           regBadgeCount={upcomingRegsCount}
           rewardBadgeCount={pendingRewardsCount}
+          teamBadgeCount={
+            currentUser?.role === "ADMIN"
+              ? coreTeamRequests.filter((r) => r.status === "PENDING").length
+              : 0
+          }
+          user={currentUser}
           onNavigate={go}
           onToggleCollapse={() => {
             const next = !state.compact;
@@ -1345,7 +1491,7 @@ export default function AdminDashboard() {
             applyCollapsed(next, true);
           }}
           onCloseDrawer={closeDrawer}
-          onLogout={() => toast("Signed out (demo)")}
+          onLogout={handleAdminLogout}
         />
 
         <main className="main">
@@ -1374,6 +1520,9 @@ export default function AdminDashboard() {
                   kind: "panel",
                   unread,
                   acts: state.acts,
+                  pendingCoreRequests,
+                  onApproveCoreRequest: (id) => void handleCoreTeamDecision(id, "approve"),
+                  onRejectCoreRequest: (id) => void handleCoreTeamDecision(id, "reject"),
                   onMarkRead: () => {
                     updateState((prev) => ({
                       ...prev,
@@ -1389,7 +1538,7 @@ export default function AdminDashboard() {
               openActionMenu(anchor, [
                 { l: "Settings", ic: "gear", fn: () => go("settings") },
                 { l: "View community", ic: "users", fn: () => go("community") },
-                { l: "Sign out", ic: "logout", hr: true, danger: true, fn: () => toast("Signed out (demo)") },
+                { l: "Sign out", ic: "logout", hr: true, danger: true, fn: () => void handleAdminLogout() },
               ])
             }
           />
@@ -1405,6 +1554,10 @@ export default function AdminDashboard() {
             acts={state.acts}
             growthSignal={growthSignal}
             donutSignal={donutSignal}
+            pendingCoreRequests={pendingCoreRequests}
+            busyRequestId={busyRequestId}
+            onApproveCoreRequest={(id) => void handleCoreTeamDecision(id, "approve")}
+            onRejectCoreRequest={(id) => void handleCoreTeamDecision(id, "reject")}
             onRangeMenu={(anchor) =>
               openPickMenu(
                 anchor,
@@ -1500,6 +1653,9 @@ export default function AdminDashboard() {
                   kind: "panel",
                   unread,
                   acts: state.acts,
+                  pendingCoreRequests,
+                  onApproveCoreRequest: (id) => void handleCoreTeamDecision(id, "approve"),
+                  onRejectCoreRequest: (id) => void handleCoreTeamDecision(id, "reject"),
                   onMarkRead: () => {
                     updateState((prev) => ({
                       ...prev,
@@ -1515,23 +1671,22 @@ export default function AdminDashboard() {
 
           <CommunityView
             active={cur === "community"}
-            members={state.members}
+            coreTeamRequests={coreTeamRequests}
+            busyRequestId={busyRequestId}
             query={mq}
-            roleFilter={mRole}
+            domainFilter={mRole}
             sortKey={mSort}
             sortDir={mDir}
             onQueryChange={(q) => {
               setMq(q);
               requestAnimationFrame(() => listAnim(".tr", document.getElementById("mtable")));
             }}
-            onRoleMenu={(anchor) =>
+            onDomainMenu={(anchor, domains) =>
               openPickMenu(
                 anchor,
                 [
-                  ["all", "All Roles"],
-                  ["Admin", "Admin"],
-                  ["Moderator", "Moderator"],
-                  ["Member", "Member"],
+                  ["all", "All Domains"],
+                  ...domains.map((d): [string, string] => [d, d]),
                 ],
                 mRole,
                 (v) => {
@@ -1549,18 +1704,26 @@ export default function AdminDashboard() {
               }
               requestAnimationFrame(() => listAnim(".tr", document.getElementById("mtable")));
             }}
-            onMemberMenu={openMemberMenu}
             onExportMembers={() => {
+              const verified = coreTeamRequests.filter((r) => r.status === "APPROVED");
               downloadFile(
-                "members.csv",
+                "verified-core-team.csv",
                 csvRows([
-                  ["Name", "Email", "Role", "Joined", "Status"],
-                  ...state.members.map((m) => [m.n, m.e, m.r, m.j, m.s]),
+                  ["Name", "Email", "Domain", "Joined", "Status"],
+                  ...verified.map((m) => [
+                    m.fullName,
+                    m.email,
+                    m.domain || "General",
+                    new Date(m.createdAt).toLocaleDateString("en-US"),
+                    "Verified",
+                  ]),
                 ])
               );
-              toast("Members exported");
+              toast("Verified Core Team exported");
             }}
-            onInvite={openInviteModal}
+            onApproveRequest={(userId) => void handleCoreTeamDecision(userId, "approve")}
+            onRejectRequest={(userId) => void handleCoreTeamDecision(userId, "reject")}
+            onDeleteMember={(userId) => void handleDeleteCoreTeam(userId)}
           />
 
           <EventsView
@@ -1701,13 +1864,6 @@ export default function AdminDashboard() {
               }))
             }
             onAddAnnouncement={() => openQuickActionModal("ann")}
-          />
-
-          <TeamView
-            active={cur === "team"}
-            members={state.members}
-            onInvite={openInviteModal}
-            onMemberMenu={openMemberMenu}
           />
 
           <SettingsView

@@ -104,6 +104,63 @@ export function MenuPopover({ menu, onClose }: MenuPopoverProps) {
               </button>
             )}
           </div>
+          {menu.content.pendingCoreRequests &&
+            menu.content.pendingCoreRequests.length > 0 && (
+              <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
+                {menu.content.pendingCoreRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="pi un"
+                    style={{
+                      display: "grid",
+                      gap: 8,
+                      padding: "10px 12px",
+                      borderRadius: 12,
+                      background: "var(--accent-soft)",
+                      border: "1px solid var(--accent-line)",
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, lineHeight: 1.35 }}>
+                      <b>{req.fullName}</b> applied for Core Team (
+                      {req.domain || "General"})
+                      <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                        {req.email}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn sm ok"
+                        onClick={() => {
+                          const cb =
+                            menu.content.kind === "panel"
+                              ? menu.content.onApproveCoreRequest
+                              : undefined;
+                          onClose();
+                          cb?.(req.id);
+                        }}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm bad"
+                        onClick={() => {
+                          const cb =
+                            menu.content.kind === "panel"
+                              ? menu.content.onRejectCoreRequest
+                              : undefined;
+                          onClose();
+                          cb?.(req.id);
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           {menu.content.acts.slice(0, 5).map((x) => (
             <div key={x.id} className={`pi${x.un && menu.content.kind === "panel" && menu.content.unread ? " un" : ""}`}>
               <span className={`tile t-${x.c}`}>

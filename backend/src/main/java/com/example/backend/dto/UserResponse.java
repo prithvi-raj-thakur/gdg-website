@@ -2,6 +2,7 @@ package com.example.backend.dto;
 
 import com.example.backend.domain.AppUser;
 import com.example.backend.domain.AuthProvider;
+import com.example.backend.domain.CoreTeamStatus;
 import com.example.backend.domain.UserRole;
 import com.example.backend.service.LevelCatalog;
 import tools.jackson.core.type.TypeReference;
@@ -43,7 +44,9 @@ public record UserResponse(
     Integer nextLevel,
     String nextLevelName,
     long eventsAttendedCount,
-    long badgesCount
+    long badgesCount,
+    String coreTeamDomain,
+    CoreTeamStatus coreTeamStatus
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -90,7 +93,9 @@ public record UserResponse(
             progress.nextLevel(),
             progress.nextLevelName(),
             eventsAttendedCount,
-            badgesCount
+            badgesCount,
+            user.getCoreTeamDomain(),
+            user.getCoreTeamStatus()
         );
     }
 

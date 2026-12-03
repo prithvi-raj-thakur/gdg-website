@@ -12,5 +12,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByEmailIgnoreCase(String email);
     Optional<AppUser> findByGoogleId(String googleId);
     List<AppUser> findByRoleOrderByTotalXpDescCreatedAtAsc(UserRole role);
+    List<AppUser> findByRoleOrderByCreatedAtDesc(UserRole role);
 }
 
