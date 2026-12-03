@@ -148,10 +148,15 @@ export interface MenuItemEntry {
   fn: () => void;
 }
 
+import type { CoreTeamRequestItem } from "@/lib/auth";
+
 export interface NotificationMenuPanel {
   kind: "panel";
   unread: boolean;
   acts: Activity[];
+  pendingCoreRequests?: CoreTeamRequestItem[];
+  onApproveCoreRequest?: (userId: string) => void;
+  onRejectCoreRequest?: (userId: string) => void;
   onMarkRead: () => void;
 }
 

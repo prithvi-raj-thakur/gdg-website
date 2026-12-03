@@ -16,6 +16,15 @@ public class AppProperties {
     private Github github = new Github();
     private Verification verification = new Verification();
     private Cloudinary cloudinary = new Cloudinary();
+    private Admin admin = new Admin();
+
+    @Getter
+    @Setter
+    public static class Admin {
+        private String email = "";
+        private String password = "";
+        private String name = "Chapter Admin";
+    }
 
     @Getter
     @Setter

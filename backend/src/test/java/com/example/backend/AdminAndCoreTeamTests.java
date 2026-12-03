@@ -1,0 +1,131 @@
+package com.example.backend;
+
+import com.example.backend.config.AdminSeedInitializer;
+import com.example.backend.config.AppProperties;
+import com.example.backend.controller.AdminCoreTeamAuthController;
+import com.example.backend.controller.AdminCoreTeamController;
+import com.example.backend.domain.AppUser;
+import com.example.backend.domain.CoreTeamStatus;
+import com.example.backend.domain.UserRole;
+import com.example.backend.dto.CoreTeamRegisterRequest;
+import com.example.backend.dto.ParticipantLoginRequest;
+import com.example.backend.exception.ApiException;
+import com.example.backend.repository.AppUserRepository;
+import com.example.backend.service.JwtService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class AdminAndCoreTeamTests {
+
+    @Autowired private AppUserRepository userRepository;
+    @Autowired private AdminCoreTeamAuthController authController;
+    @Autowired private AdminCoreTeamController adminController;
+    @Autowired private AdminSeedInitializer adminSeedInitializer;
+    @Autowired private AppProperties appProperties;
+
+    @Test
+    void adminSeedLoginAndCoreTeamDashboardApprovalFlow() throws Exception {
+        adminSeedInitializer.run(null);
+
+        String adminEmail = appProperties.getAdmin().getEmail();
+        String adminPassword = appProperties.getAdmin().getPassword();
+
+        // 1. Seeded admin can sign in with configured credentials
+        MockHttpServletResponse adminHttpRes = new MockHttpServletResponse();
+        var adminLoginRes = authController.loginAdmin(
+            new ParticipantLoginRequest(adminEmail, adminPassword, true),
+            adminHttpRes
+        );
+        assertEquals(HttpStatus.OK, adminLoginRes.getStatusCode());
+        assertNotNull(adminLoginRes.getBody());
+        assertEquals(UserRole.ADMIN, adminLoginRes.getBody().user().role());
+        assertNotNull(adminHttpRes.getHeader("Set-Cookie"));
+
+        // 2. Register Core Team member -> issues session cookie so /core-team can show "You are not verified yet"
+        userRepository.findByEmailIgnoreCase("core.dev@nsec.ac.in").ifPresent(userRepository::delete);
+        userRepository.findByEmailIgnoreCase("core.design@nsec.ac.in").ifPresent(userRepository::delete);
+
+        MockHttpServletResponse regHttpRes = new MockHttpServletResponse();
+        var regRes = authController.registerCoreTeam(
+            new CoreTeamRegisterRequest(
+                "Ananya Roy",
+                "Web Development",
+                "core.dev@nsec.ac.in",
+                "Password@123"
+            ),
+            regHttpRes
+        );
+        assertEquals(HttpStatus.CREATED, regRes.getStatusCode());
+        assertNotNull(regRes.getBody());
+        assertEquals(UserRole.CORE_TEAM, regRes.getBody().user().role());
+        assertEquals(CoreTeamStatus.PENDING, regRes.getBody().user().coreTeamStatus());
+        assertEquals("Web Development", regRes.getBody().user().coreTeamDomain());
+        assertNotNull(regHttpRes.getHeader("Set-Cookie"));
+
+        // 3. Logging in while PENDING succeeds with PENDING status so /core-team displays the wait screen
+        MockHttpServletResponse pendingLoginRes = new MockHttpServletResponse();
+        var coreLoginPending = authController.loginCoreTeam(
+            new ParticipantLoginRequest("core.dev@nsec.ac.in", "Password@123", false),
+            pendingLoginRes
+        );
+        assertEquals(HttpStatus.OK, coreLoginPending.getStatusCode());
+        assertEquals(CoreTeamStatus.PENDING, coreLoginPending.getBody().user().coreTeamStatus());
+        assertNotNull(pendingLoginRes.getHeader("Set-Cookie"));
+
+        // 4. Only Admin can approve (Core Team cannot approve)
+        AppUser admin = userRepository.findByEmailIgnoreCase(adminEmail).orElseThrow();
+        var adminAuth = new UsernamePasswordAuthenticationToken(
+            new JwtService.JwtUserClaims(admin.getId(), admin.getEmail(), UserRole.ADMIN),
+            null,
+            List.of()
+        );
+        var coreAuth = new UsernamePasswordAuthenticationToken(
+            new JwtService.JwtUserClaims(regRes.getBody().user().id(), "core.dev@nsec.ac.in", UserRole.CORE_TEAM),
+            null,
+            List.of()
+        );
+
+        assertThrows(ApiException.class, () ->
+            adminController.approveCoreTeamMember(coreAuth, regRes.getBody().user().id())
+        );
+
+        var approved = adminController.approveCoreTeamMember(adminAuth, regRes.getBody().user().id());
+        assertEquals(CoreTeamStatus.APPROVED, approved.getBody().status());
+
+        // 5. After Admin approval, Core Team sees APPROVED status
+        MockHttpServletResponse coreHttpRes = new MockHttpServletResponse();
+        var coreLogin = authController.loginCoreTeam(
+            new ParticipantLoginRequest("core.dev@nsec.ac.in", "Password@123", false),
+            coreHttpRes
+        );
+        assertEquals(HttpStatus.OK, coreLogin.getStatusCode());
+        assertEquals(CoreTeamStatus.APPROVED, coreLogin.getBody().user().coreTeamStatus());
+
+        // 6. Admin reject updates status to REJECTED
+        var reg2 = authController.registerCoreTeam(
+            new CoreTeamRegisterRequest(
+                "Riya Sen",
+                "Social and Creative Media",
+                "core.design@nsec.ac.in",
+                "Password@123"
+            ),
+            new MockHttpServletResponse()
+        );
+        var rejected = adminController.rejectCoreTeamMember(adminAuth, reg2.getBody().user().id());
+        assertEquals(CoreTeamStatus.REJECTED, rejected.getBody().status());
+
+        // 7. Admin can delete a Core Team member
+        var deletedRes = adminController.deleteCoreTeamMember(adminAuth, reg2.getBody().user().id());
+        assertEquals(HttpStatus.OK, deletedRes.getStatusCode());
+        assertTrue(userRepository.findById(reg2.getBody().user().id()).isEmpty());
+    }
+}

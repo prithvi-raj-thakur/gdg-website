@@ -62,6 +62,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/api/auth/participant/**",
+                    "/api/auth/core-team/**",
+                    "/api/auth/admin/login",
                     "/api/auth/logout",
                     "/api/health",
                     "/api/profile/github/connect",

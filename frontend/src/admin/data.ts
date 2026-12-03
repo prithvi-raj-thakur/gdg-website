@@ -129,7 +129,7 @@ export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"];
 
 export const ROUTES: Record<AdminRoute, string> = {
   overview: "Overview",
-  community: "Community",
+  community: "Core Team",
   events: "Events",
   registrations: "Registrations",
   gallery: "Gallery",
@@ -137,16 +137,16 @@ export const ROUTES: Record<AdminRoute, string> = {
   certificates: "Certificates",
   rewards: "Rewards & Store",
   website: "Website Management",
-  team: "Team Management",
+  team: "Core Team",
   settings: "Settings",
 };
 
 export const NAV_SECTIONS: Array<[string, Array<[AdminRoute, string, string]>]> = [
   ["Overview", [["overview", "Overview", "home"]]],
   [
-    "Community",
+    "Core Team",
     [
-      ["community", "Community", "users"],
+      ["community", "Core Team", "users"],
       ["events", "Events", "cal"],
       ["registrations", "Registrations", "reg"],
       ["gallery", "Gallery", "img"],
@@ -164,7 +164,6 @@ export const NAV_SECTIONS: Array<[string, Array<[AdminRoute, string, string]>]> 
     "System",
     [
       ["website", "Website Management", "globe"],
-      ["team", "Team Management", "team"],
       ["settings", "Settings", "gear"],
     ],
   ],

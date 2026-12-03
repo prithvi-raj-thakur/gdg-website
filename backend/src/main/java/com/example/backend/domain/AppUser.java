@@ -108,6 +108,13 @@ public class AppUser {
     @Column(name = "total_xp", nullable = false, columnDefinition = "integer default 0")
     private int totalXp = 0;
 
+    @Column(name = "core_team_domain", length = 100)
+    private String coreTeamDomain;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "core_team_status", length = 30)
+    private CoreTeamStatus coreTeamStatus;
+
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 

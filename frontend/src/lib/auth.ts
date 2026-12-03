@@ -1,5 +1,6 @@
-export type UserRole = "PARTICIPANT" | "ADMIN";
+export type UserRole = "PARTICIPANT" | "CORE_TEAM" | "ADMIN";
 export type AuthProvider = "LOCAL" | "GOOGLE" | "BOTH";
+export type CoreTeamStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface FeaturedProject {
   id: string;
@@ -43,6 +44,24 @@ export interface AuthUser {
   nextLevelName?: string | null;
   eventsAttendedCount?: number;
   badgesCount?: number;
+  coreTeamDomain?: string | null;
+  coreTeamStatus?: CoreTeamStatus | null;
+}
+
+export interface CoreTeamRegisterPayload {
+  fullName: string;
+  domain: string;
+  email: string;
+  password: string;
+}
+
+export interface CoreTeamRequestItem {
+  id: string;
+  fullName: string;
+  email: string;
+  domain: string | null;
+  status: CoreTeamStatus;
+  createdAt: string;
 }
 
 export interface LeaderboardEntry {
@@ -370,5 +389,65 @@ export async function unregisterFromEvent(eventId: string): Promise<{ registered
 
 export async function fetchAchievements(): Promise<AchievementsResponse> {
   return requestJson<AchievementsResponse>("/api/achievements", { method: "GET" });
+}
+
+export async function loginAdmin(
+  payload: ParticipantLoginPayload
+): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/api/auth/admin/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function registerCoreTeam(
+  payload: CoreTeamRegisterPayload
+): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/api/auth/core-team/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function loginCoreTeam(
+  payload: ParticipantLoginPayload
+): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/api/auth/core-team/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchCoreTeamRequests(): Promise<CoreTeamRequestItem[]> {
+  return requestJson<CoreTeamRequestItem[]>("/api/admin/core-team/requests", {
+    method: "GET",
+  });
+}
+
+export async function approveCoreTeamRequest(
+  userId: string
+): Promise<CoreTeamRequestItem> {
+  return requestJson<CoreTeamRequestItem>(
+    `/api/admin/core-team/requests/${encodeURIComponent(userId)}/approve`,
+    { method: "POST" }
+  );
+}
+
+export async function rejectCoreTeamRequest(
+  userId: string
+): Promise<CoreTeamRequestItem> {
+  return requestJson<CoreTeamRequestItem>(
+    `/api/admin/core-team/requests/${encodeURIComponent(userId)}/reject`,
+    { method: "POST" }
+  );
+}
+
+export async function deleteCoreTeamMember(
+  userId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return requestJson<{ deleted: boolean; id: string }>(
+    `/api/admin/core-team/requests/${encodeURIComponent(userId)}`,
+    { method: "DELETE" }
+  );
 }
 

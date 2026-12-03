@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import gsap from "gsap";
+import type { CoreTeamRequestItem } from "@/lib/auth";
 import { DON, GL, HUES, RANGES } from "../data";
 import type { Activity, AdminEvent, AdminRoute, Member } from "../types";
 import { kf, nf, pdate } from "../utils";
@@ -23,6 +24,10 @@ interface OverviewViewProps {
   acts: Activity[];
   growthSignal: number;
   donutSignal: number;
+  pendingCoreRequests?: CoreTeamRequestItem[];
+  busyRequestId?: string | null;
+  onApproveCoreRequest?: (userId: string) => void;
+  onRejectCoreRequest?: (userId: string) => void;
   onRangeMenu: (anchor: HTMLButtonElement) => void;
   onExportReport: () => void;
   onGrowthMenu: (anchor: HTMLButtonElement) => void;
@@ -43,6 +48,10 @@ export function OverviewView({
   acts,
   growthSignal,
   donutSignal,
+  pendingCoreRequests = [],
+  busyRequestId = null,
+  onApproveCoreRequest,
+  onRejectCoreRequest,
   onRangeMenu,
   onExportReport,
   onGrowthMenu,
@@ -137,6 +146,73 @@ export function OverviewView({
       </div>
 
       <div className="grid">
+        {pendingCoreRequests.length > 0 && (
+          <Card className="c12" dataK="generic">
+            <div className="head">
+              <h3>Core Team Verification Messages ({pendingCoreRequests.length})</h3>
+              <button
+                type="button"
+                className="link"
+                style={{ background: "none", border: 0, cursor: "pointer" }}
+                onClick={() => onNavigate("community")}
+              >
+                Open Core Team <Icon name="chev-r" />
+              </button>
+            </div>
+            <div style={{ display: "grid", gap: 10 }}>
+              {pendingCoreRequests.map((req) => {
+                const isBusy = busyRequestId === req.id;
+                return (
+                  <div
+                    key={req.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 14,
+                      flexWrap: "wrap",
+                      padding: "12px 16px",
+                      borderRadius: 12,
+                      border: "1px solid var(--accent-line)",
+                      background: "var(--accent-soft)",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>
+                        {req.fullName} requested Core Team access ·{" "}
+                        <span style={{ color: "var(--accent)" }}>
+                          {req.domain || "General"}
+                        </span>
+                      </div>
+                      <div className="mono" style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                        {req.email} · Status: Not verified yet
+                      </div>
+                    </div>
+                    <div style={{ display: "inline-flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn sm ok"
+                        disabled={isBusy}
+                        onClick={() => onApproveCoreRequest?.(req.id)}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm bad"
+                        disabled={isBusy}
+                        onClick={() => onRejectCoreRequest?.(req.id)}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        )}
+
         <Card className="stat c3 s4" dataK="stat">
           <span className="tile t-ind pop">
             <Icon name="users" />

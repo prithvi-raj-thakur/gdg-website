@@ -2,6 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
+import type { AuthUser } from "@/lib/auth";
 import { NAV_SECTIONS } from "../data";
 import type { AdminRoute } from "../types";
 import { Icon } from "./SvgSymbols";
@@ -12,6 +13,8 @@ interface SidebarProps {
   drawerOpen: boolean;
   regBadgeCount: number;
   rewardBadgeCount: number;
+  teamBadgeCount?: number;
+  user?: AuthUser | null;
   onNavigate: (route: AdminRoute) => void;
   onToggleCollapse: () => void;
   onCloseDrawer: () => void;
@@ -24,6 +27,8 @@ export function Sidebar({
   drawerOpen,
   regBadgeCount,
   rewardBadgeCount,
+  teamBadgeCount = 0,
+  user,
   onNavigate,
   onToggleCollapse,
   onCloseDrawer,
@@ -72,6 +77,7 @@ export function Sidebar({
   }, [compact, drawerOpen]);
 
   const badgeMap: Partial<Record<AdminRoute, number>> = {
+    community: teamBadgeCount,
     registrations: regBadgeCount,
     rewards: rewardBadgeCount,
   };
@@ -107,9 +113,13 @@ export function Sidebar({
           <h2>
             Welcome Back,
             <br />
-            Admin
+            {user?.fullName ? user.fullName.split(/\s+/)[0] : "Admin"}
           </h2>
-          <p>Last login: {lastLogin}</p>
+          <p>
+            {user?.role === "CORE_TEAM"
+              ? `${user.coreTeamDomain || "Core Team"} · Verified`
+              : `Last login: ${lastLogin}`}
+          </p>
         </div>
         <nav className="nav" id="nav" ref={navRef}>
           <span className="ind" id="ind" ref={indRef}>
@@ -177,10 +187,16 @@ export function Sidebar({
             onCloseDrawer();
           }}
         >
-          <span className="av">A</span>
+          <span className="av">
+            {(user?.fullName || "A").charAt(0).toUpperCase()}
+          </span>
           <div>
-            <b>Admin</b>
-            <span>Super Admin</span>
+            <b>{user?.fullName || "Admin"}</b>
+            <span>
+              {user?.role === "CORE_TEAM"
+                ? user.coreTeamDomain || "Core Team"
+                : "Super Admin"}
+            </span>
           </div>
         </div>
       </div>
