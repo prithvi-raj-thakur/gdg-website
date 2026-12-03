@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
-import { BADGES, CATN } from "../data";
+import type { AchievementsResponse } from "@/lib/auth";
+import { CATN } from "../data";
+import { resolveLevelProgress } from "../levels";
 import type { UserRoute } from "../types";
 import { nf } from "../utils";
 import { Card } from "../components/Card";
@@ -13,6 +15,7 @@ interface AchievementsViewProps {
   active: boolean;
   xp: number;
   bgTab: string;
+  data: AchievementsResponse | null;
   onTabChange: (tab: string) => void;
   onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
@@ -22,11 +25,25 @@ export function AchievementsView({
   active,
   xp,
   bgTab,
+  data,
   onTabChange,
   onNavigate,
   onToast,
 }: AchievementsViewProps) {
-  const list = BADGES.filter((b) => bgTab === "all" || b.cat === bgTab);
+  const effectiveXp = data?.totalXp ?? xp;
+  const progress = resolveLevelProgress(effectiveXp);
+  const allBadges = data?.badges ?? [];
+  const transactions = data?.transactions ?? [];
+
+  const list = allBadges.filter(
+    (b) => bgTab === "all" || b.category.toLowerCase() === bgTab
+  );
+
+  const eventCount = allBadges.filter((b) => b.category.toLowerCase() === "event").length;
+  const skillCount = allBadges.filter((b) => b.category.toLowerCase() === "skill").length;
+  const specialCount = allBadges.filter((b) => b.category.toLowerCase() === "special").length;
+
+  const pctWidth = `${Math.round(progress.pct * 100)}%`;
 
   return (
     <section className={`view${active ? " on" : ""}`} data-view="achievements">
@@ -35,7 +52,7 @@ export function AchievementsView({
           <h1>
             <SplitWords text="Achievements" />
           </h1>
-          <p>Your journey, your milestones!</p>
+          <p>Your real XP, 7-level progression, and custom badges.</p>
         </div>
         <div className="chips-row">
           <Card className="sc" dataK="generic">
@@ -43,10 +60,8 @@ export function AchievementsView({
               <Icon name="trophy" />
             </span>
             <div data-s>
-              <b className="num" data-count="12">
-                12
-              </b>
-              <span className="mono">Total Achievements</span>
+              <b className="num">{data?.earnedBadgesCount ?? 0}</b>
+              <span className="mono">Earned Badges</span>
             </div>
           </Card>
           <Card className="sc" dataK="generic">
@@ -54,21 +69,19 @@ export function AchievementsView({
               <Icon name="star" />
             </span>
             <div data-s>
-              <b className="num" data-xp data-comma="1" data-count={xp}>
-                {nf(xp)}
+              <b className="num" data-xp>
+                {nf(effectiveXp)}
               </b>
               <span className="mono">Total XP</span>
             </div>
           </Card>
           <Card className="sc" dataK="generic">
             <span className="tile t-red pop">
-              <Icon name="flame" />
+              <Icon name="cal" />
             </span>
             <div data-s>
-              <b className="num" data-count="8">
-                8
-              </b>
-              <span className="mono">Streak</span>
+              <b className="num">{data?.eventsAttendedCount ?? 0}</b>
+              <span className="mono">Events Attended</span>
             </div>
           </Card>
         </div>
@@ -91,13 +104,19 @@ export function AchievementsView({
               <rect x="30" y="104" width="60" height="12" rx="3" fill="#c98a00" />
             </svg>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h2 data-s>Growth Explorer</h2>
-              <p data-s>Attend 5 events and take part in 3 workshops.</p>
+              <h2 data-s>
+                Level {progress.level} · {progress.name}
+              </h2>
+              <p data-s>{progress.tagline}</p>
               <div className="prow" data-s>
                 <div className="pbar">
-                  <i className="pfill" style={{ width: "80%" }} />
+                  <i className="pfill" style={{ width: pctWidth }} />
                 </div>
-                <span className="num">4 / 5</span>
+                <span className="num">
+                  {progress.nextLevelXp != null
+                    ? `${nf(progress.totalXp)} / ${nf(progress.nextLevelXp)}`
+                    : `${nf(progress.totalXp)} XP`}
+                </span>
               </div>
             </div>
           </div>
@@ -106,10 +125,18 @@ export function AchievementsView({
         <Card className="c4" dataK="generic">
           <div className="nm-card">
             <span className="mono" data-s>
-              Next Milestone
+              {progress.nextLevel != null ? "Next Level" : "Max Level"}
             </span>
-            <h3 data-s>Top Contributor</h3>
-            <p data-s>Contribute to open source and earn 50 XP.</p>
+            <h3 data-s>
+              {progress.nextLevel != null
+                ? `Level ${progress.nextLevel} · ${progress.nextLevelName}`
+                : "Campus Legend"}
+            </h3>
+            <p data-s>
+              {progress.nextLevel != null
+                ? `Earn ${nf(progress.xpToNext)} more XP via GitHub OAuth (+20), social links (+5 each), events, and badges.`
+                : "You have reached Level 7 — the highest rank on campus!"}
+            </p>
             <button
               type="button"
               className="go pop"
@@ -124,37 +151,98 @@ export function AchievementsView({
 
         <Card className="c12" dataK="achgrid">
           <div className="head">
-            <h3>All Achievements</h3>
+            <h3>Badges</h3>
           </div>
           <SlidingTabs
             name="badges"
             active={bgTab}
             onChange={onTabChange}
             tabs={[
-              { value: "all", label: "All Badges (12)" },
-              { value: "event", label: "Event Badges (5)" },
-              { value: "skill", label: "Skill Badges (4)" },
-              { value: "special", label: "Special (3)" },
+              { value: "all", label: `All Badges (${allBadges.length})` },
+              { value: "event", label: `Event Badges (${eventCount})` },
+              { value: "skill", label: `Skill Badges (${skillCount})` },
+              { value: "special", label: `Special (${specialCount})` },
             ]}
           />
           <div className="bgrid" id="bgrid">
-            {list.map((b) => {
-              const sub = b.date || CATN[b.cat];
-              return (
-                <div
-                  key={b.n}
-                  className="abadge"
-                  onClick={() => onToast(`${b.n} · ${sub}`)}
-                >
-                  <span className={`tile t-${b.c}`}>
-                    <Icon name={b.ic} />
-                  </span>
-                  <h4>{b.n}</h4>
-                  <p>{sub}</p>
-                </div>
-              );
-            })}
+            {list.length ? (
+              list.map((b) => {
+                const catKey = (
+                  b.category.toLowerCase() in CATN ? b.category.toLowerCase() : "special"
+                ) as keyof typeof CATN;
+                const sub = b.earned && b.awardedAt
+                  ? `Earned · ${new Date(b.awardedAt).toLocaleDateString("en-US", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}`
+                  : `${CATN[catKey]} · +${b.xpReward} XP`;
+                return (
+                  <div
+                    key={b.id}
+                    className="abadge"
+                    style={b.earned ? undefined : { opacity: 0.55 }}
+                    onClick={() =>
+                      onToast(`${b.name} · ${sub}${b.description ? ` — ${b.description}` : ""}`)
+                    }
+                  >
+                    <span className={`tile t-${b.color || "blue"}`}>
+                      <Icon name={b.icon || "star"} />
+                    </span>
+                    <h4>{b.name}</h4>
+                    <p>{sub}</p>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="empty" style={{ gridColumn: "1 / -1" }}>
+                No badges created yet. Custom badges awarded by organizers will appear here.
+              </div>
+            )}
           </div>
+        </Card>
+
+        <Card className="c12" dataK="generic">
+          <div className="head">
+            <h3>XP History</h3>
+          </div>
+          {transactions.length ? (
+            <div style={{ display: "grid", gap: 8 }}>
+              {transactions.slice(0, 12).map((tx) => (
+                <div
+                  key={tx.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: "10px 14px",
+                    borderRadius: 12,
+                    border: "1px solid var(--line)",
+                    background: "var(--surface-2, rgba(255,255,255,0.02))",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 500 }}>{tx.description}</div>
+                    <div className="mono" style={{ fontSize: 12, color: "var(--muted)" }}>
+                      {new Date(tx.createdAt).toLocaleDateString("en-US", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </div>
+                  </div>
+                  <span className="num" style={{ fontWeight: 700, color: "var(--blue)" }}>
+                    +{nf(tx.amount)} XP
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="empty">
+              No XP transactions yet. Connect GitHub (+20 XP) or add social links (+5 XP each) in your profile to start earning!
+            </div>
+          )}
         </Card>
       </div>
     </section>

@@ -2,27 +2,49 @@
 
 import React, { useRef, useState } from "react";
 import gsap from "gsap";
-import type { AuthUser } from "@/lib/auth";
+import type {
+  AchievementsResponse,
+  AuthUser,
+  EventsResponse,
+  LeaderboardResponse,
+} from "@/lib/auth";
+import { SWAG } from "../data";
+import { resolveLevelProgress } from "../levels";
 import type { UserRoute } from "../types";
-import { formatGithubStat, nf } from "../utils";
+import { formatGithubStat, hue, nf } from "../utils";
 import { Card } from "../components/Card";
 import { LevelDial } from "../components/LevelDial";
 import { SplitWords } from "../components/SplitHeading";
-import { CertCloudLogo, Icon, SwagArt } from "../components/SvgSymbols";
+import { Icon, SwagArt } from "../components/SvgSymbols";
 import { UserAvatar } from "../components/UserAvatar";
 
 interface DashboardViewProps {
   active: boolean;
   xp: number;
   user?: AuthUser | null;
+  leaderboard?: LeaderboardResponse | null;
+  achievements?: AchievementsResponse | null;
+  events?: EventsResponse | null;
   onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
 }
 
-export function DashboardView({ active, xp, user, onNavigate, onToast }: DashboardViewProps) {
-  const [certDot, setCertDot] = useState(0);
+const PERIOD_LABELS: Record<"month" | "year" | "all", string> = {
+  month: "This Month",
+  year: "This Year",
+  all: "All Time",
+};
+
+export function DashboardView({
+  active,
+  xp,
+  user,
+  leaderboard,
+  achievements,
+  events,
+  onNavigate,
+}: DashboardViewProps) {
   const [swagDot, setSwagDot] = useState(0);
-  const certBodyRef = useRef<HTMLDivElement>(null);
   const swagBodyRef = useRef<HTMLDivElement>(null);
 
   const handlePager = (
@@ -46,6 +68,26 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
 
   const displayName = user?.fullName || "Participant";
   const firstName = displayName.trim().split(/\s+/)[0] || "Participant";
+  const realXp = user?.totalXp ?? xp ?? 0;
+  const levelInfo = resolveLevelProgress(realXp);
+  const earnedBadgesCount =
+    achievements?.earnedBadgesCount ?? user?.badgesCount ?? 0;
+  const eventsAttendedCount =
+    achievements?.eventsAttendedCount ?? user?.eventsAttendedCount ?? 0;
+  const certificatesCount = achievements?.certificatesCount ?? 0;
+
+  const upcomingEvent =
+    events?.events.find((e) => e.status.toUpperCase() === "UPCOMING") ?? null;
+  const upcomingDate = upcomingEvent ? new Date(upcomingEvent.eventDate) : null;
+  const validUpcomingDate =
+    upcomingDate && !Number.isNaN(upcomingDate.getTime()) ? upcomingDate : null;
+
+  const topBoard = leaderboard?.entries.slice(0, 5) ?? [];
+  const maxBoardXp = Math.max(1, ...topBoard.map((e) => e.xp));
+
+  const earnedBadges =
+    achievements?.badges.filter((b) => b.earned).slice(0, 4) ?? [];
+  const swagItem = SWAG[swagDot] || SWAG[0];
 
   return (
     <section className={`view${active ? " on" : ""}`} data-view="dashboard">
@@ -76,7 +118,7 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </div>
               <div className="info">
                 <h2>{displayName}</h2>
-                <div className="h">{user?.email || "participant@nsec.ac.in"}</div>
+                <div className="h">{user?.email || ""}</div>
                 <span className="chip">
                   {user?.headline?.trim() || "GDG on Campus NSEC Participant"}
                 </span>
@@ -129,7 +171,7 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </div>
             </div>
             <div className="vr" />
-            <LevelDial />
+            <LevelDial xp={realXp} />
           </div>
         </Card>
 
@@ -145,13 +187,10 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </span>
             </div>
             <div className="val">
-              <b className="num" data-xp data-comma="1" data-count={xp}>
-                {nf(xp)}
+              <b className="num" data-xp>
+                {nf(realXp)}
               </b>
-              <span className="pill">
-                <Icon name="up" />
-                12%
-              </span>
+              <span className="pill">Lv. {levelInfo.level}</span>
             </div>
           </Card>
 
@@ -166,12 +205,7 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </span>
             </div>
             <div className="val">
-              <b className="num" data-count="12">
-                12
-              </b>
-              <span className="pill">
-                <Icon name="up" />2
-              </span>
+              <b className="num">{nf(earnedBadgesCount)}</b>
             </div>
           </Card>
 
@@ -186,12 +220,7 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </span>
             </div>
             <div className="val">
-              <b className="num" data-count="8">
-                8
-              </b>
-              <span className="pill">
-                <Icon name="up" />1
-              </span>
+              <b className="num">{nf(eventsAttendedCount)}</b>
             </div>
           </Card>
 
@@ -206,12 +235,7 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               </span>
             </div>
             <div className="val">
-              <b className="num" data-count="3">
-                3
-              </b>
-              <span className="pill">
-                <Icon name="up" />1
-              </span>
+              <b className="num">{nf(certificatesCount)}</b>
             </div>
           </Card>
         </div>
@@ -225,10 +249,22 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               <path className="gp" d="M92 30L70 54" stroke="#fbbc04" />
             </svg>
             <div className="date">
-              <b className="num" data-count="29">
-                29
-              </b>
-              <span>NOV · 2026</span>
+              {validUpcomingDate ? (
+                <>
+                  <b className="num">{validUpcomingDate.getDate()}</b>
+                  <span>
+                    {validUpcomingDate
+                      .toLocaleString("en-US", { month: "short" })
+                      .toUpperCase()}{" "}
+                    · {validUpcomingDate.getFullYear()}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b className="num">—</b>
+                  <span>UPCOMING</span>
+                </>
+              )}
             </div>
           </div>
           <div className="ev-body">
@@ -246,37 +282,61 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
                 View All <Icon name="chev-r" />
               </a>
             </div>
-            <h4>Build with Gemini</h4>
-            <div className="sub">Workshop &amp; Hands-on Session</div>
-            <div className="meta">
-              <div>
-                <Icon name="cal" />
-                29 Nov, 2026
+            {upcomingEvent ? (
+              <>
+                <h4>{upcomingEvent.title}</h4>
+                <div className="sub">
+                  {upcomingEvent.category} · +{upcomingEvent.xpReward} XP
+                </div>
+                <div className="meta">
+                  {validUpcomingDate && (
+                    <div>
+                      <Icon name="cal" />
+                      {validUpcomingDate.toLocaleDateString("en-US", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </div>
+                  )}
+                  {upcomingEvent.location && (
+                    <div>
+                      <Icon name="pin" />
+                      {upcomingEvent.location}
+                    </div>
+                  )}
+                </div>
+                <a
+                  href="#/events"
+                  className="btn block"
+                  data-go="events"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate("events");
+                  }}
+                >
+                  {upcomingEvent.registered ? "View Registration" : "Register Now"}{" "}
+                  <Icon name="arrow" />
+                </a>
+              </>
+            ) : (
+              <div className="empty" style={{ padding: "18px 0" }}>
+                No upcoming events scheduled yet.
               </div>
-              <div>
-                <Icon name="pin" />
-                NSEC, Auditorium
-              </div>
-            </div>
-            <a
-              href="#/events"
-              className="btn block"
-              data-go="events"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("events");
-              }}
-            >
-              Register Now <Icon name="arrow" />
-            </a>
+            )}
           </div>
         </Card>
 
         <Card className="c4 r6" dataK="lb">
           <div className="head">
             <h3>Leaderboard</h3>
-            <span className="select" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-              This Month <Icon name="down" />
+            <span
+              className="select"
+              data-go="leaderboard"
+              onClick={() => onNavigate("leaderboard")}
+            >
+              {PERIOD_LABELS[leaderboard?.period ?? "month"]}{" "}
+              <Icon name="down" />
             </span>
           </div>
           <div className="lb-h mono">
@@ -284,96 +344,58 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
             <span>Member</span>
             <span>XP</span>
           </div>
-          <div className="lb-r" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-            <span className="rk g">01</span>
-            <div className="who">
-              <span className="av" style={{ background: "var(--blue-bg)", color: "var(--blue)" }}>
-                A
-              </span>
-              <span className="nm">Aarav Mehta</span>
-              <span className="bar">
-                <i style={{ width: "100%" }} />
-              </span>
-            </div>
-            <span className="xp num">
-              <span data-count="2850" data-comma="1">
-                2,850
-              </span>{" "}
-              XP
-            </span>
-          </div>
-          <div className="lb-r you" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-            <span className="rk s">02</span>
-            <div className="who">
-              <span className="av" style={{ background: "var(--text)", color: "var(--bg)" }}>
-                P
-              </span>
-              <span className="nm">You</span>
-              <span className="bar">
-                <i style={{ width: "89%" }} />
-              </span>
-            </div>
-            <span className="xp num">
-              <span data-count="2540" data-comma="1">
-                2,540
-              </span>{" "}
-              XP
-            </span>
-          </div>
-          <div className="lb-r" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-            <span className="rk b">03</span>
-            <div className="who">
-              <span className="av" style={{ background: "var(--red-bg)", color: "var(--red)" }}>
-                D
-              </span>
-              <span className="nm">Diya Sharma</span>
-              <span className="bar">
-                <i style={{ width: "81%" }} />
-              </span>
-            </div>
-            <span className="xp num">
-              <span data-count="2310" data-comma="1">
-                2,310
-              </span>{" "}
-              XP
-            </span>
-          </div>
-          <div className="lb-r" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-            <span className="rk">04</span>
-            <div className="who">
-              <span className="av" style={{ background: "var(--green-bg)", color: "var(--green)" }}>
-                R
-              </span>
-              <span className="nm">Rohan Verma</span>
-              <span className="bar">
-                <i style={{ width: "74%" }} />
-              </span>
-            </div>
-            <span className="xp num">
-              <span data-count="2120" data-comma="1">
-                2,120
-              </span>{" "}
-              XP
-            </span>
-          </div>
-          <div className="lb-r" data-go="leaderboard" onClick={() => onNavigate("leaderboard")}>
-            <span className="rk">05</span>
-            <div className="who">
-              <span className="av" style={{ background: "var(--yellow-bg)", color: "var(--yellow)" }}>
-                I
-              </span>
-              <span className="nm">Ishaan Gupta</span>
-              <span className="bar">
-                <i style={{ width: "69%" }} />
-              </span>
-            </div>
-            <span className="xp num">
-              <span data-count="1980" data-comma="1">
-                1,980
-              </span>{" "}
-              XP
-            </span>
-          </div>
+          {topBoard.length ? (
+            topBoard.map((entry) => {
+              const h = hue(entry.fullName);
+              const rkClass =
+                entry.rank === 1
+                  ? "g"
+                  : entry.rank === 2
+                    ? "s"
+                    : entry.rank === 3
+                      ? "b"
+                      : "";
+              const pct =
+                entry.xp > 0
+                  ? Math.max(8, Math.round((entry.xp / maxBoardXp) * 100))
+                  : 0;
+              return (
+                <div
+                  key={entry.userId}
+                  className={`lb-r${entry.isCurrentUser ? " you" : ""}`}
+                  data-go="leaderboard"
+                  onClick={() => onNavigate("leaderboard")}
+                >
+                  <span className={`rk ${rkClass}`}>
+                    {String(entry.rank).padStart(2, "0")}
+                  </span>
+                  <div className="who">
+                    <span
+                      className="av"
+                      style={
+                        entry.isCurrentUser
+                          ? { background: "var(--text)", color: "var(--bg)" }
+                          : { background: `var(--${h}-bg)`, color: `var(--${h})` }
+                      }
+                    >
+                      {entry.fullName.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="nm">
+                      {entry.isCurrentUser ? `${entry.fullName} (You)` : entry.fullName}
+                    </span>
+                    <span className="bar">
+                      <i style={{ width: `${pct}%` }} />
+                    </span>
+                  </div>
+                  <span className="xp num">
+                    <span>{nf(entry.xp)}</span> XP
+                  </span>
+                </div>
+              );
+            })
+          ) : (
+            <div className="empty">No participants ranked yet.</div>
+          )}
         </Card>
 
         <Card className="c3 r6" dataK="bd">
@@ -391,42 +413,27 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               View All <Icon name="chev-r" />
             </a>
           </div>
-          <div className="bl">
-            <div className="bd" data-go="achievements" onClick={() => onNavigate("achievements")}>
-              <span className="tile t-blue">
-                <Icon name="code" />
-              </span>
-              Code Warrior
-              <Icon name="chev-r" className="chev" />
-            </div>
-            <div className="bd" data-go="achievements" onClick={() => onNavigate("achievements")}>
-              <span className="tile t-yellow">
-                <Icon name="star" />
-              </span>
-              Event Regular
-              <Icon name="chev-r" className="chev" />
-            </div>
-            <div className="bd" data-go="achievements" onClick={() => onNavigate("achievements")}>
-              <span className="tile t-green">
-                <Icon name="users" />
-              </span>
-              Community Builder
-              <Icon name="chev-r" className="chev" />
-            </div>
-            <div className="bd" data-go="achievements" onClick={() => onNavigate("achievements")}>
-              <span className="tile t-red">
-                <Icon name="bolt" />
-              </span>
-              Hackathon Participant
-              <Icon name="chev-r" className="chev" />
-            </div>
-            <div className="bd" data-go="achievements" onClick={() => onNavigate("achievements")}>
-              <span className="tile t-purple">
-                <Icon name="trophy" />
-              </span>
-              Top Contributor
-              <Icon name="chev-r" className="chev" />
-            </div>
+          <div className="bd-list">
+            {earnedBadges.length ? (
+              earnedBadges.map((b) => (
+                <div
+                  key={b.id}
+                  className="bd"
+                  data-go="achievements"
+                  onClick={() => onNavigate("achievements")}
+                >
+                  <span className={`tile t-${b.color || "blue"}`}>
+                    <Icon name={b.icon || "star"} />
+                  </span>
+                  {b.name}
+                  <Icon name="chev-r" className="chev" />
+                </div>
+              ))
+            ) : (
+              <div className="empty">
+                No badges earned yet. Join events &amp; milestones to unlock custom badges!
+              </div>
+            )}
           </div>
         </Card>
 
@@ -445,40 +452,8 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
               View All <Icon name="chev-r" />
             </a>
           </div>
-          <div id="certBody" ref={certBodyRef}>
-            <div className="certp">
-              <div className="in">
-                <div className="row">
-                  <span className="mono">Certificate</span>
-                  <CertCloudLogo />
-                </div>
-                <h4>Google Cloud Workshop 2026</h4>
-                <div className="iss">Issued on: 12 Oct, 2026</div>
-              </div>
-            </div>
-            <div className="cert-act">
-              <a
-                href="#"
-                className="btn ghost sm block"
-                data-toast="Connect a certificate file to enable PDF download"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onToast("Connect a certificate file to enable PDF download");
-                }}
-              >
-                <Icon name="dl" />
-                Download PDF
-              </a>
-            </div>
-          </div>
-          <div className="pager" data-for="certBody">
-            {[0, 1, 2, 3].map((idx) => (
-              <i
-                key={idx}
-                className={certDot === idx ? "on" : undefined}
-                onClick={() => handlePager(idx, certDot, setCertDot, certBodyRef.current)}
-              />
-            ))}
+          <div className="empty" style={{ padding: "32px 12px" }}>
+            No certificates issued yet. Attend verified events to earn official certificates.
           </div>
         </Card>
 
@@ -508,12 +483,14 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
             </div>
             <div>
               <h4>{displayName}</h4>
-              <div className="r">{user?.headline?.trim() || "GDG on Campus NSEC Participant"}</div>
+              <div className="r">
+                {user?.headline?.trim() || "GDG on Campus NSEC Participant"}
+              </div>
             </div>
           </div>
           <p className="about">
             {user?.bio?.trim() ||
-              "Building cool stuff, learning new tech, and contributing to open source."}
+              "Add a short bio and connect your GitHub profile to earn XP."}
           </p>
           <div className="stats3">
             <div>
@@ -540,7 +517,10 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
                 Contrib.
               </div>
               <b className="num">
-                {formatGithubStat(Boolean(user?.githubConnected), user?.githubContributions)}
+                {formatGithubStat(
+                  Boolean(user?.githubConnected),
+                  user?.githubContributions
+                )}
               </b>
             </div>
           </div>
@@ -575,13 +555,11 @@ export function DashboardView({ active, xp, user, onNavigate, onToast }: Dashboa
           </div>
           <div id="swagBody" ref={swagBodyRef}>
             <div className="prod">
-              <SwagArt id="hoodie" />
+              <SwagArt id={swagItem.id} />
             </div>
-            <h4>GDG Hoodie</h4>
+            <h4>{swagItem.n}</h4>
             <div className="xp">
-              <b className="num" data-count="1000" data-comma="1">
-                1,000
-              </b>
+              <b className="num">{nf(swagItem.p)}</b>
               <span className="mono">XP</span>
             </div>
             <a

@@ -33,6 +33,97 @@ export interface AuthUser {
   githubRepos?: number | null;
   githubCommits?: number | null;
   githubContributions?: number | null;
+  totalXp?: number;
+  level?: number;
+  levelName?: string;
+  levelTagline?: string;
+  levelMinXp?: number;
+  nextLevelXp?: number | null;
+  nextLevel?: number | null;
+  nextLevelName?: string | null;
+  eventsAttendedCount?: number;
+  badgesCount?: number;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  rank: number;
+  fullName: string;
+  avatarUrl: string | null;
+  department: string | null;
+  collegeYear: string | null;
+  headline: string | null;
+  xp: number;
+  totalXp: number;
+  level: number;
+  levelName: string;
+  isCurrentUser: boolean;
+}
+
+export interface LeaderboardResponse {
+  period: "month" | "year" | "all";
+  currentUserId: string;
+  currentUserRank: number | null;
+  currentUserXp: number;
+  totalParticipants: number;
+  entries: LeaderboardEntry[];
+}
+
+export interface CommunityEventItem {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  eventDate: string;
+  location: string | null;
+  xpReward: number;
+  status: string;
+  registered: boolean;
+  attended: boolean;
+  attendedAt: string | null;
+}
+
+export interface EventsResponse {
+  upcomingCount: number;
+  attendedCount: number;
+  events: CommunityEventItem[];
+}
+
+export interface AchievementBadgeItem {
+  id: string;
+  name: string;
+  description: string | null;
+  icon: string;
+  color: string;
+  category: string;
+  xpReward: number;
+  earned: boolean;
+  awardedAt: string | null;
+}
+
+export interface XpTransactionItem {
+  id: string;
+  sourceType: "GITHUB_OAUTH" | "SOCIAL_LINK" | "EVENT_ATTENDANCE" | "BADGE";
+  description: string;
+  amount: number;
+  createdAt: string;
+}
+
+export interface AchievementsResponse {
+  totalXp: number;
+  level: number;
+  levelName: string;
+  levelTagline: string;
+  levelMinXp: number;
+  nextLevelXp: number | null;
+  nextLevel: number | null;
+  nextLevelName: string | null;
+  earnedBadgesCount: number;
+  totalBadgesCount: number;
+  eventsAttendedCount: number;
+  certificatesCount: number;
+  badges: AchievementBadgeItem[];
+  transactions: XpTransactionItem[];
 }
 
 export interface UpdateProfilePayload {
@@ -248,5 +339,36 @@ export async function disconnectGitHub(): Promise<AuthUser> {
   return requestJson<AuthUser>("/api/profile/github", {
     method: "DELETE",
   });
+}
+
+export async function fetchLeaderboard(
+  period: "month" | "year" | "all"
+): Promise<LeaderboardResponse> {
+  return requestJson<LeaderboardResponse>(
+    `/api/leaderboard?period=${encodeURIComponent(period)}`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchEvents(): Promise<EventsResponse> {
+  return requestJson<EventsResponse>("/api/events", { method: "GET" });
+}
+
+export async function registerForEvent(eventId: string): Promise<{ registered: boolean; eventId: string }> {
+  return requestJson<{ registered: boolean; eventId: string }>(
+    `/api/events/${encodeURIComponent(eventId)}/register`,
+    { method: "POST" }
+  );
+}
+
+export async function unregisterFromEvent(eventId: string): Promise<{ registered: boolean; eventId: string }> {
+  return requestJson<{ registered: boolean; eventId: string }>(
+    `/api/events/${encodeURIComponent(eventId)}/register`,
+    { method: "DELETE" }
+  );
+}
+
+export async function fetchAchievements(): Promise<AchievementsResponse> {
+  return requestJson<AchievementsResponse>("/api/achievements", { method: "GET" });
 }
 

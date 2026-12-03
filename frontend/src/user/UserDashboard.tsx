@@ -7,16 +7,27 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./user.css";
 import {
   DEF_USER_STATE,
-  DIAL_TICKS_ON,
-  EVENTS,
-  FILLED_SEGS,
   ROUTES,
   TITLES,
 } from "./data";
 import type { SwagItem, ToastItem, UserRoute, UserState } from "./types";
 import { fmtCount, nf, uid } from "./utils";
-import type { AuthUser } from "@/lib/auth";
-import { fetchCurrentUser, logoutUser } from "@/lib/auth";
+import type {
+  AchievementsResponse,
+  AuthUser,
+  CommunityEventItem,
+  EventsResponse,
+  LeaderboardResponse,
+} from "@/lib/auth";
+import {
+  fetchAchievements,
+  fetchCurrentUser,
+  fetchEvents,
+  fetchLeaderboard,
+  logoutUser,
+  registerForEvent,
+  unregisterFromEvent,
+} from "@/lib/auth";
 import { SvgSymbols } from "./components/SvgSymbols";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
@@ -75,6 +86,11 @@ export default function UserDashboard() {
   const [lbTab, setLbTab] = useState<"month" | "year" | "all">("month");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [leaderboardData, setLeaderboardData] = useState<LeaderboardResponse | null>(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [achievementsData, setAchievementsData] = useState<AchievementsResponse | null>(null);
+  const [eventsData, setEventsData] = useState<EventsResponse | null>(null);
+  const [eventsLoading, setEventsLoading] = useState(false);
   const router = useRouter();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -158,6 +174,58 @@ export default function UserDashboard() {
       cancelled = true;
     };
   }, [router]);
+
+  const refreshEvents = useCallback(async () => {
+    try {
+      const data = await fetchEvents();
+      setEventsData(data);
+    } catch {
+      // keep existing state on transient failure
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    fetchAchievements()
+      .then((data) => {
+        if (!cancelled) setAchievementsData(data);
+      })
+      .catch(() => {
+        // keep existing state on transient failure
+      });
+    fetchEvents()
+      .then((data) => {
+        if (!cancelled) {
+          setEventsData(data);
+          setEventsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setEventsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    fetchLeaderboard(lbTab)
+      .then((data) => {
+        if (!cancelled) {
+          setLeaderboardData(data);
+          setLeaderboardLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLeaderboardLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, lbTab]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -357,12 +425,18 @@ export default function UserDashboard() {
             .from(c.querySelectorAll(".profile h2, .profile .h, .profile .chip"), { y: 18, opacity: 0, duration: 1, stagger: 0.08 }, 0.25)
             .from(c.querySelectorAll(".socials > *"), { y: 14, opacity: 0, scale: 0.9, duration: 0.9, stagger: 0.06 }, 0.5)
             .from(c.querySelectorAll(".vr"), { scaleY: 0, transformOrigin: "50% 0", duration: 1.2 }, 0.2)
-            .from(c.querySelectorAll(".tick"), { opacity: 0, duration: 0.35, stagger: 0.012, ease: "none", clearProps: "opacity" }, 0.3)
-            .from(c.querySelectorAll(".tick.on"), { stroke: line2C, duration: 0.45, stagger: 1.1 / DIAL_TICKS_ON, ease: "none" }, 0.75)
-            .from(c.querySelectorAll(".dial .mid .mono"), { opacity: 0, y: 6, duration: 0.8 }, 0.6)
-            .from(c.querySelectorAll(".l-info .mono, .l-info h2, .l-info .sub, .xrow"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.45)
-            .from(c.querySelectorAll(".seg-i.on"), { backgroundColor: lineC, duration: 0.01, stagger: 1.5 / FILLED_SEGS }, 0.75)
-            .from(c.querySelectorAll(".next"), { x: 36, opacity: 0, duration: 1.1 }, 0.9)
+            .from(c.querySelectorAll(".tick"), { opacity: 0, duration: 0.35, stagger: 0.012, ease: "none", clearProps: "opacity" }, 0.3);
+          const litTicks = c.querySelectorAll(".tick.on");
+          if (litTicks.length) {
+            tl.from(litTicks, { stroke: line2C, duration: 0.45, stagger: 1.1 / litTicks.length, ease: "none" }, 0.75);
+          }
+          tl.from(c.querySelectorAll(".dial .mid .mono"), { opacity: 0, y: 6, duration: 0.8 }, 0.6)
+            .from(c.querySelectorAll(".l-info .mono, .l-info h2, .l-info .sub, .xrow"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.45);
+          const litSegs = c.querySelectorAll(".seg-i.on");
+          if (litSegs.length) {
+            tl.from(litSegs, { backgroundColor: lineC, duration: 0.01, stagger: 1.5 / litSegs.length }, 0.75);
+          }
+          tl.from(c.querySelectorAll(".next"), { x: 36, opacity: 0, duration: 1.1 }, 0.9)
             .from(c.querySelectorAll(".next .ico"), { scale: 0, rotation: -60, duration: 0.9, ease: "back.out(2.2)" }, 1.05)
             .from(c.querySelectorAll(".next .mono, .next h4, .next p"), { opacity: 0, y: 8, duration: 0.8, stagger: 0.06 }, 1.1);
         } else if (kind === "stat") {
@@ -858,7 +932,7 @@ export default function UserDashboard() {
       hv(
         ".p-av",
         (p) => gsap.to(p.querySelectorAll(".ring-g"), { rotation: "+=140", duration: 1.2, ease: "power3.out", overwrite: "auto" }),
-        () => {}
+        () => { }
       );
 
       // Pointer parallax on hero, ev, evfeat, swag, dev
@@ -980,7 +1054,8 @@ export default function UserDashboard() {
     });
   };
 
-  const upcomingCount = EVENTS.filter((e) => e.st === "up").length;
+  const upcomingCount = eventsData?.upcomingCount ?? 0;
+  const realXp = currentUser?.totalXp ?? achievementsData?.totalXp ?? 0;
 
   return (
     <>
@@ -1042,8 +1117,11 @@ export default function UserDashboard() {
 
           <DashboardView
             active={cur === "dashboard"}
-            xp={state.xp}
+            xp={realXp}
             user={currentUser}
+            leaderboard={leaderboardData}
+            achievements={achievementsData}
+            events={eventsData}
             onNavigate={go}
             onToast={toast}
           />
@@ -1051,16 +1129,30 @@ export default function UserDashboard() {
           <EventsView
             active={cur === "events"}
             evTab={evTab}
-            registered={state.registered}
+            eventsData={eventsData}
+            loading={eventsLoading}
             onTabChange={(v) => {
               setEvTab(v);
               requestAnimationFrame(() => listAnim(".ecard", document.getElementById("egrid")));
             }}
-            onToggleReg={(id) => {
-              const isReg = state.registered.includes(id);
-              const nextReg = isReg ? state.registered.filter((x) => x !== id) : [...state.registered, id];
-              updateState((prev) => ({ ...prev, registered: nextReg }));
-              toast(isReg ? "Registration cancelled" : "You're registered!");
+            onToggleReg={async (ev: CommunityEventItem) => {
+              if (ev.attended) return;
+              try {
+                if (ev.registered) {
+                  await unregisterFromEvent(ev.id);
+                  toast("Registration cancelled");
+                } else {
+                  await registerForEvent(ev.id);
+                  toast(`Registered for ${ev.title}!`);
+                }
+                await refreshEvents();
+              } catch (err) {
+                toast(
+                  err instanceof Error
+                    ? err.message
+                    : "Unable to update event registration."
+                );
+              }
             }}
             onNavigate={go}
             onToast={toast}
@@ -1068,8 +1160,9 @@ export default function UserDashboard() {
 
           <AchievementsView
             active={cur === "achievements"}
-            xp={state.xp}
+            xp={realXp}
             bgTab={bgTab}
+            data={achievementsData}
             onTabChange={(v) => {
               setBgTab(v);
               requestAnimationFrame(() => listAnim(".abadge", document.getElementById("bgrid")));
@@ -1083,6 +1176,10 @@ export default function UserDashboard() {
           <LeaderboardView
             active={cur === "leaderboard"}
             lbTab={lbTab}
+            data={leaderboardData}
+            xp={realXp}
+            transactions={achievementsData?.transactions ?? []}
+            loading={leaderboardLoading}
             onTabChange={(v) => {
               setLbTab(v);
               requestAnimationFrame(() => {
@@ -1124,9 +1221,6 @@ export default function UserDashboard() {
                     clearProps: "transform,opacity",
                   });
                 }
-                document
-                  .querySelectorAll<HTMLElement>("#podium [data-count], #ltable [data-count]")
-                  .forEach((el) => countAnim(el, 1.3));
               });
             }}
           />
@@ -1134,29 +1228,33 @@ export default function UserDashboard() {
           <ProfileView
             active={cur === "profile"}
             user={currentUser}
-            onUserUpdated={setCurrentUser}
+            onUserUpdated={(updatedUser) => {
+              const prevXp = currentUser?.totalXp ?? 0;
+              setCurrentUser(updatedUser);
+              if (updatedUser.totalXp != null && updatedUser.totalXp > prevXp) {
+                const gained = updatedUser.totalXp - prevXp;
+                tweenXP(prevXp, updatedUser.totalXp);
+                toast(`+${nf(gained)} XP earned!`);
+              }
+            }}
             onToast={toast}
           />
 
           <SwagView
             active={cur === "swag"}
-            xp={state.xp}
+            xp={realXp}
             redeemed={state.redeemed}
             onRedeem={(it: SwagItem) => {
               if (state.redeemed.includes(it.id)) return;
-              if (state.xp < it.p) {
-                toast(`You need ${nf(it.p - state.xp)} more XP`);
+              if (realXp < it.p) {
+                toast(`You need ${nf(it.p - realXp)} more XP`);
                 return;
               }
-              const oldXp = state.xp;
-              const nextXp = oldXp - it.p;
               updateState((prev) => ({
                 ...prev,
-                xp: nextXp,
                 redeemed: [...prev.redeemed, it.id],
               }));
-              tweenXP(oldXp, nextXp);
-              toast(`${it.n} redeemed · ${nf(nextXp)} XP left`);
+              toast(`${it.n} requested · ${nf(realXp)} XP`);
             }}
           />
 
@@ -1175,16 +1273,15 @@ export default function UserDashboard() {
               updateState((prev) => ({ ...prev, notif: !prev.notif }));
             }}
             onReset={() => {
-              const oldXp = state.xp;
               const resetState: UserState = {
                 ...JSON.parse(JSON.stringify(DEF_USER_STATE)),
-                compact: state.compact,
-                notif: state.notif,
+                compact: false,
+                notif: false,
               };
               setState(resetState);
               saveState(resetState);
-              tweenXP(oldXp, resetState.xp);
-              toast("Demo data reset");
+              applyCollapsed(false, true);
+              toast("Preferences reset");
             }}
           />
         </main>

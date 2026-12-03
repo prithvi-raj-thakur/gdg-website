@@ -7,10 +7,13 @@ import com.example.backend.dto.UpdateProfileRequest;
 import com.example.backend.dto.UserResponse;
 import com.example.backend.exception.ApiException;
 import com.example.backend.repository.AppUserRepository;
+import com.example.backend.repository.EventRegistrationRepository;
+import com.example.backend.repository.UserBadgeAwardRepository;
 import com.example.backend.service.CloudinaryService;
 import com.example.backend.service.GitHubOAuthService;
 import com.example.backend.service.JwtService;
 import com.example.backend.service.TokenHashUtil;
+import com.example.backend.service.XpService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,6 +48,9 @@ public class ProfileController {
     private final JwtService jwtService;
     private final AppProperties appProperties;
     private final ObjectMapper objectMapper;
+    private final XpService xpService;
+    private final EventRegistrationRepository registrationRepository;
+    private final UserBadgeAwardRepository badgeAwardRepository;
 
     public ProfileController(
         AppUserRepository userRepository,
@@ -52,7 +58,10 @@ public class ProfileController {
         GitHubOAuthService gitHubOAuthService,
         JwtService jwtService,
         AppProperties appProperties,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        XpService xpService,
+        EventRegistrationRepository registrationRepository,
+        UserBadgeAwardRepository badgeAwardRepository
     ) {
         this.userRepository = userRepository;
         this.cloudinaryService = cloudinaryService;
@@ -60,6 +69,9 @@ public class ProfileController {
         this.jwtService = jwtService;
         this.appProperties = appProperties;
         this.objectMapper = objectMapper;
+        this.xpService = xpService;
+        this.registrationRepository = registrationRepository;
+        this.badgeAwardRepository = badgeAwardRepository;
     }
 
     @PutMapping
@@ -113,7 +125,8 @@ public class ProfileController {
         }
 
         AppUser saved = userRepository.save(user);
-        return ResponseEntity.ok(UserResponse.from(saved));
+        AppUser reconciled = xpService.reconcileProfileXp(saved);
+        return ResponseEntity.ok(toUserResponse(reconciled));
     }
 
     @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -127,7 +140,8 @@ public class ProfileController {
         user.setAvatarUrl(cloudinaryUrl);
         user.setAvatarData(null);
         AppUser saved = userRepository.save(user);
-        return ResponseEntity.ok(UserResponse.from(saved));
+        AppUser reconciled = xpService.reconcileProfileXp(saved);
+        return ResponseEntity.ok(toUserResponse(reconciled));
     }
 
     @DeleteMapping("/avatar")
@@ -137,7 +151,8 @@ public class ProfileController {
         user.setAvatarUrl(null);
         user.setAvatarData(null);
         AppUser saved = userRepository.save(user);
-        return ResponseEntity.ok(UserResponse.from(saved));
+        AppUser reconciled = xpService.reconcileProfileXp(saved);
+        return ResponseEntity.ok(toUserResponse(reconciled));
     }
 
     @GetMapping("/github/connect")
@@ -199,7 +214,8 @@ public class ProfileController {
         try {
             AppUser user = requireCurrentUser(authentication);
             gitHubOAuthService.connectUserWithCode(user, code);
-            userRepository.save(user);
+            AppUser saved = userRepository.save(user);
+            xpService.reconcileProfileXp(saved);
             response.sendRedirect(frontendBase + "/user?github_connected=1#/profile");
         } catch (ApiException ex) {
             redirectWithGitHubError(response, frontendBase, ex.getMessage());
@@ -212,7 +228,16 @@ public class ProfileController {
         AppUser user = requireCurrentUser(authentication);
         gitHubOAuthService.disconnectUser(user);
         AppUser saved = userRepository.save(user);
-        return ResponseEntity.ok(UserResponse.from(saved));
+        AppUser reconciled = xpService.reconcileProfileXp(saved);
+        return ResponseEntity.ok(toUserResponse(reconciled));
+    }
+
+    private UserResponse toUserResponse(AppUser user) {
+        return UserResponse.from(
+            user,
+            registrationRepository.countByUserIdAndAttendedTrue(user.getId()),
+            badgeAwardRepository.countByUserId(user.getId())
+        );
     }
 
     private void clearGitHubStateCookie(HttpServletResponse response) {

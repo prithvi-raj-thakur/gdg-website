@@ -1,17 +1,26 @@
 "use client";
 
 import React from "react";
-import { DIAL_TICKS, DIAL_TICKS_ON, FILLED_SEGS, TOTAL_SEGS } from "../data";
-import { dialBlueColor } from "../utils";
+import { DIAL_TICKS, TOTAL_SEGS } from "../data";
+import { resolveLevelProgress } from "../levels";
+import { dialBlueColor, nf } from "../utils";
 import { Icon } from "./SvgSymbols";
 
-export function LevelDial() {
+interface LevelDialProps {
+  xp: number;
+}
+
+export function LevelDial({ xp }: LevelDialProps) {
+  const progress = resolveLevelProgress(xp);
+  const ticksOn = Math.round(DIAL_TICKS * progress.pct);
+  const segsOn = Math.round(TOTAL_SEGS * progress.pct);
+
   return (
     <div className="level">
       <div className="dial">
         <svg viewBox="0 0 172 172" id="dialSvg">
           {Array.from({ length: DIAL_TICKS }, (_, j) => {
-            const isOn = j < DIAL_TICKS_ON;
+            const isOn = j < ticksOn;
             return (
               <line
                 key={j}
@@ -21,45 +30,62 @@ export function LevelDial() {
                 y2="20"
                 transform={`rotate(${j * 6} 86 86)`}
                 className={`tick${isOn ? " on" : ""}`}
-                style={isOn ? { stroke: dialBlueColor(j / Math.max(1, DIAL_TICKS_ON - 1)) } : undefined}
+                style={
+                  isOn
+                    ? { stroke: dialBlueColor(j / Math.max(1, ticksOn - 1)) }
+                    : undefined
+                }
               />
             );
           })}
         </svg>
         <div className="mid">
           <span className="mono">Level</span>
-          <b className="num" data-count="7">
-            7
-          </b>
+          <b className="num">{progress.level}</b>
         </div>
       </div>
 
       <div className="l-info">
         <div className="mono">Current rank</div>
-        <h2>Code Explorer</h2>
-        <div className="sub">Explore. Contribute. Grow.</div>
+        <h2>{progress.name}</h2>
+        <div className="sub">{progress.tagline}</div>
         <div className="xrow">
           <b className="num">
-            <span data-count="820">820</span> / 1,500 XP
+            {progress.nextLevelXp != null ? (
+              <>
+                {nf(progress.totalXp)} / {nf(progress.nextLevelXp)} XP
+              </>
+            ) : (
+              <>{nf(progress.totalXp)} XP · Max Level</>
+            )}
           </b>
           <span>
-            Next Level in{" "}
-            <b className="num">
-              <i data-count="680" style={{ fontStyle: "normal" }}>
-                680
-              </i>{" "}
-              XP
-            </b>
+            {progress.nextLevelXp != null ? (
+              <>
+                Next Level in{" "}
+                <b className="num">{nf(progress.xpToNext)} XP</b>
+              </>
+            ) : (
+              <>Top Tier Unlocked</>
+            )}
           </span>
         </div>
         <div className="segs" id="segs">
           {Array.from({ length: TOTAL_SEGS }, (_, i) => {
-            const isOn = i < FILLED_SEGS;
+            const isOn = i < segsOn;
             return (
               <i
                 key={i}
                 className={`seg-i${isOn ? " on" : ""}`}
-                style={isOn ? { backgroundColor: dialBlueColor(i / Math.max(1, FILLED_SEGS - 1)) } : undefined}
+                style={
+                  isOn
+                    ? {
+                        backgroundColor: dialBlueColor(
+                          i / Math.max(1, segsOn - 1)
+                        ),
+                      }
+                    : undefined
+                }
               />
             );
           })}
@@ -70,10 +96,14 @@ export function LevelDial() {
           </div>
           <div>
             <div className="mono" style={{ lineHeight: 1.2 }}>
-              Upcoming
+              {progress.nextLevel != null ? "Upcoming" : "Max Rank"}
             </div>
-            <h4>Level 8</h4>
-            <p>Open Source Contributor</p>
+            <h4>
+              {progress.nextLevel != null
+                ? `Level ${progress.nextLevel}`
+                : "Level 7 Complete"}
+            </h4>
+            <p>{progress.nextLevelName ?? "Campus Legend"}</p>
           </div>
         </div>
       </div>

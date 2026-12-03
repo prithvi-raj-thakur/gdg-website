@@ -378,6 +378,34 @@
   .ltr .who { display: flex; align-items: center; gap: 12px; }
   .ltr .xp { font-family: 'Geist Mono', monospace; font-weight: 500; font-size: 13.5px; }
   .ltr.you .nm, .ltr.you .xp, .ltr.you .rk { color: var(--accent); font-weight: 600; }
+  .lb-insights { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px; align-items: start; }
+  .lb-subhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .lb-subhead h3 { font-size: 14px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+  .lb-subhead .mono { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .xp-log-list { display: grid; gap: 8px; max-height: 332px; overflow-y: auto; padding-right: 4px; }
+  .xp-log-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+  .xp-log-main { min-width: 0; }
+  .xp-log-title { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .xp-log-date { font-family: 'Geist Mono', monospace; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .xp-log-amt { flex: none; padding: 4px 9px; border-radius: 999px; font-family: 'Geist Mono', monospace; font-size: 11.5px; font-weight: 600; color: var(--blue); background: var(--blue-bg); border: 1px solid rgba(66,133,244,.25); }
+  .lv-timeline { position: relative; display: grid; gap: 6px; max-height: 332px; overflow-y: auto; padding-right: 4px; }
+  .lv-item { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; border: 1px solid transparent; }
+  .lv-item.done { opacity: .88; }
+  .lv-item.cur { background: var(--accent-soft); border-color: var(--accent-line); }
+  .lv-item.lock { opacity: .55; }
+  .lv-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-family: 'Geist Mono', monospace; font-size: 11.5px; font-weight: 600; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); position: relative; z-index: 1; }
+  .lv-item.done .lv-dot { background: rgba(52,168,83,.15); border-color: rgba(52,168,83,.45); color: #34a853; }
+  .lv-item.cur .lv-dot { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+  .lv-meta { min-width: 0; }
+  .lv-name { font-size: 13px; font-weight: 600; letter-spacing: -.01em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lv-range { font-family: 'Geist Mono', monospace; font-size: 11px; color: var(--muted); }
+  .lv-here { margin: 2px 0 4px 13px; padding: 8px 12px 8px 16px; border-left: 2px dashed var(--accent); background: linear-gradient(90deg, var(--accent-soft), transparent); border-radius: 0 10px 10px 0; display: grid; gap: 5px; }
+  .lv-here-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+  .lv-here-tag { display: inline-flex; align-items: center; gap: 6px; font-family: 'Geist Mono', monospace; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+  .lv-here-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); display: inline-block; }
+  .lv-here-bar { height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .lv-here-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--blue)); }
+  @media (max-width: 1080px) { .lb-insights { grid-template-columns: 1fr; } }
 
   /* ---------- Profile ---------- */
   .pf { display: flex; gap: 26px; align-items: center; }

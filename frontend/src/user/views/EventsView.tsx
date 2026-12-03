@@ -2,7 +2,8 @@
 
 import React from "react";
 import gsap from "gsap";
-import { EV_TITLES, EVENTS } from "../data";
+import type { CommunityEventItem, EventsResponse } from "@/lib/auth";
+import { EV_TITLES } from "../data";
 import type { UserRoute } from "../types";
 import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
@@ -12,32 +13,78 @@ import { Icon } from "../components/SvgSymbols";
 interface EventsViewProps {
   active: boolean;
   evTab: string;
-  registered: string[];
+  eventsData: EventsResponse | null;
+  loading?: boolean;
   onTabChange: (tab: string) => void;
-  onToggleReg: (id: string) => void;
+  onToggleReg: (event: CommunityEventItem) => void;
   onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
+}
+
+function formatDateParts(iso: string): {
+  day: string;
+  monthYear: string;
+  full: string;
+} {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return { day: "--", monthYear: "TBD", full: "TBD" };
+  }
+  const day = String(date.getDate());
+  const month = date.toLocaleString("en-US", { month: "short" }).toUpperCase();
+  const year = date.getFullYear();
+  return {
+    day,
+    monthYear: `${month} · ${year}`,
+    full: date.toLocaleDateString("en-US", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+  };
+}
+
+function categoryIcon(category: string): { icon: string; color: string } {
+  const cat = category.toLowerCase();
+  if (cat.includes("hack")) return { icon: "trophy", color: "yellow" };
+  if (cat.includes("cloud")) return { icon: "cloud", color: "green" };
+  return { icon: "code", color: "blue" };
 }
 
 export function EventsView({
   active,
   evTab,
-  registered,
+  eventsData,
+  loading,
   onTabChange,
   onToggleReg,
   onNavigate,
   onToast,
 }: EventsViewProps) {
-  const list = EVENTS.filter((e) =>
-    evTab === "up" ? e.st === "up" : evTab === "past" ? e.st === "past" : e.cat.includes(evTab)
+  const allEvents = eventsData?.events ?? [];
+  const upcomingEvents = allEvents.filter(
+    (e) => e.status.toUpperCase() === "UPCOMING"
   );
-  const bwgRegistered = registered.includes("bwg");
+  const featured = upcomingEvents[0] ?? null;
+  const featuredDate = featured ? formatDateParts(featured.eventDate) : null;
+
+  const list = allEvents.filter((e) => {
+    const status = e.status.toUpperCase();
+    const cat = (e.category || "").toLowerCase();
+    if (evTab === "up") return status === "UPCOMING";
+    if (evTab === "past") return status !== "UPCOMING";
+    return cat.includes(evTab);
+  });
 
   const bounceBtn = (el: HTMLElement | null) => {
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduce) {
-      gsap.fromTo(el, { scale: 0.7 }, { scale: 1, duration: 0.6, ease: "back.out(2.4)" });
+      gsap.fromTo(
+        el,
+        { scale: 0.7 },
+        { scale: 1, duration: 0.6, ease: "back.out(2.4)" }
+      );
     }
   };
 
@@ -48,7 +95,7 @@ export function EventsView({
           <h1>
             <SplitWords text="Events" />
           </h1>
-          <p>Discover, join and be a part of exciting GDG events!</p>
+          <p>Discover, join and earn custom XP at GDG events!</p>
         </div>
         <div className="ph-actions">
           <button
@@ -78,92 +125,107 @@ export function EventsView({
 
       <div className="grid">
         <Card className="c8" dataK="evfeat">
-          <div className="ev-feat">
-            <div className="ev-vis">
-              <svg className="big" viewBox="0 0 100 60">
-                <path className="gp" d="M30 6L8 30" stroke="#ea4335" />
-                <path className="gp" d="M8 30l22 24" stroke="#4285f4" />
-                <path className="gp" d="M70 6l22 24" stroke="#34a853" />
-                <path className="gp" d="M92 30L70 54" stroke="#fbbc04" />
-              </svg>
-              <div className="date">
-                <b className="num" data-count="29">
-                  29
-                </b>
-                <span>NOV · 2026</span>
+          {loading && !allEvents.length ? (
+            <div className="empty">Loading events...</div>
+          ) : featured && featuredDate ? (
+            <div className="ev-feat">
+              <div className="ev-vis">
+                <svg className="big" viewBox="0 0 100 60">
+                  <path className="gp" d="M30 6L8 30" stroke="#ea4335" />
+                  <path className="gp" d="M8 30l22 24" stroke="#4285f4" />
+                  <path className="gp" d="M70 6l22 24" stroke="#34a853" />
+                  <path className="gp" d="M92 30L70 54" stroke="#fbbc04" />
+                </svg>
+                <div className="date">
+                  <b className="num">{featuredDate.day}</b>
+                  <span>{featuredDate.monthYear}</span>
+                </div>
+              </div>
+              <div className="info">
+                <span className="pillt" data-s>
+                  Upcoming · +{featured.xpReward} XP
+                </span>
+                <h2 data-s>{featured.title}</h2>
+                {featured.description ? (
+                  <p className="d" data-s>
+                    {featured.description}
+                  </p>
+                ) : null}
+                <div className="meta-row" data-s>
+                  <span>
+                    <Icon name="cal" />
+                    {featuredDate.full}
+                  </span>
+                  {featured.location ? (
+                    <span>
+                      <Icon name="pin" />
+                      {featured.location}
+                    </span>
+                  ) : null}
+                </div>
+                <div data-s>
+                  <button
+                    type="button"
+                    className={`btn${featured.registered ? " done" : ""}`}
+                    id="regBwg"
+                    data-reg={featured.id}
+                    onClick={() => onToggleReg(featured)}
+                  >
+                    {featured.attended ? (
+                      <>
+                        <Icon name="check" />
+                        Attended
+                      </>
+                    ) : featured.registered ? (
+                      <>
+                        <Icon name="check" />
+                        Registered
+                      </>
+                    ) : (
+                      <>
+                        Register Now <Icon name="arrow" />
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
-            <div className="info">
-              <span className="pillt" data-s>
-                Upcoming
-              </span>
-              <h2 data-s>Build with Gemini</h2>
-              <p className="d" data-s>
-                Explore the power of Gemini and build intelligent solutions with Google&apos;s latest AI.
-              </p>
-              <div className="meta-row" data-s>
-                <span>
-                  <Icon name="cal" />
-                  29 Nov, 2026
-                </span>
-                <span>
-                  <Icon name="pin" />
-                  NSEC, Auditorium
-                </span>
-              </div>
-              <div data-s>
-                <button
-                  type="button"
-                  className={`btn${bwgRegistered ? " done" : ""}`}
-                  id="regBwg"
-                  data-reg="bwg"
-                  onClick={() => onToggleReg("bwg")}
-                >
-                  {bwgRegistered ? (
-                    <>
-                      <Icon name="check" />
-                      Registered
-                    </>
-                  ) : (
-                    <>
-                      Register Now <Icon name="arrow" />
-                    </>
-                  )}
-                </button>
-              </div>
+          ) : (
+            <div className="empty" style={{ padding: "36px 20px" }}>
+              No upcoming events scheduled yet. Events created by GDG organizers will appear here.
             </div>
-          </div>
+          )}
         </Card>
 
         <Card className="c4" dataK="generic">
           <div className="head">
-            <h3>Event Highlights</h3>
+            <h3>How Event XP Works</h3>
           </div>
           <div className="hl">
             <div data-s>
               <span className="ck pop">
                 <Icon name="check" />
               </span>
-              Hands-on Workshop
+              Register for any session
             </div>
             <div data-s>
               <span className="ck pop">
                 <Icon name="check" />
               </span>
-              Expert Speakers
+              Custom XP per event
             </div>
             <div data-s>
               <span className="ck pop">
                 <Icon name="check" />
               </span>
-              Certificates
+              Awarded once upon attendance
             </div>
           </div>
         </Card>
 
         <Card className="c12" dataK="evmore">
           <div className="head">
-            <h3 id="evMoreTitle">{EV_TITLES[evTab]}</h3>
+            <h3 id="evMoreTitle">{EV_TITLES[evTab] || "Events"}</h3>
             <a
               href="#/events"
               className="link"
@@ -179,50 +241,56 @@ export function EventsView({
           <div className="egrid" id="egrid">
             {list.length ? (
               list.map((e) => {
-                const reg = registered.includes(e.id);
+                const { icon, color } = categoryIcon(e.category || "workshop");
+                const isUpcoming = e.status.toUpperCase() === "UPCOMING";
+                const dt = formatDateParts(e.eventDate).full;
                 return (
                   <article
                     key={e.id}
                     className="ecard"
                     data-id={e.id}
                     onClick={() => {
-                      if (e.st === "up") {
-                        onToggleReg(e.id);
-                        const btn = document.querySelector<HTMLElement>(`#egrid [data-reg="${e.id}"]`);
+                      if (isUpcoming && !e.attended) {
+                        onToggleReg(e);
+                        const btn = document.querySelector<HTMLElement>(
+                          `#egrid [data-reg="${e.id}"]`
+                        );
                         requestAnimationFrame(() => bounceBtn(btn));
                       }
                     }}
                   >
                     <div className="etop">
-                      <span className={`tile t-${e.c}`}>
-                        <Icon name={e.ic} />
+                      <span className={`tile t-${color}`}>
+                        <Icon name={icon} />
                       </span>
-                      {e.st === "up" ? (
-                        <span className="dpill">{e.days}</span>
+                      {e.attended ? (
+                        <span className="dpill">Attended · +{e.xpReward} XP</span>
+                      ) : isUpcoming ? (
+                        <span className="dpill">+{e.xpReward} XP</span>
                       ) : (
                         <span className="dpill past">Completed</span>
                       )}
                     </div>
-                    <h4>{e.t}</h4>
-                    {e.desc ? <p>{e.desc}</p> : null}
+                    <h4>{e.title}</h4>
+                    {e.description ? <p>{e.description}</p> : null}
                     <div className="efoot">
                       <span className="edt">
                         <Icon name="cal" />
-                        {e.d}
+                        {dt}
                       </span>
-                      {e.st === "up" && (
+                      {isUpcoming && !e.attended && (
                         <button
                           type="button"
-                          className={`go${reg ? " on" : ""}`}
+                          className={`go${e.registered ? " on" : ""}`}
                           data-reg={e.id}
                           aria-label="Register"
                           onClick={(ev) => {
                             ev.stopPropagation();
-                            onToggleReg(e.id);
+                            onToggleReg(e);
                             bounceBtn(ev.currentTarget);
                           }}
                         >
-                          <Icon name={reg ? "check" : "arrow"} />
+                          <Icon name={e.registered ? "check" : "arrow"} />
                         </button>
                       )}
                     </div>
@@ -230,7 +298,7 @@ export function EventsView({
                 );
               })
             ) : (
-              <div className="empty">Nothing here yet.</div>
+              <div className="empty">No events in this category yet.</div>
             )}
           </div>
         </Card>
