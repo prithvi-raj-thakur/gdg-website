@@ -13,7 +13,7 @@ export interface BlobCardProps {
   glowColors?: string[];
   className?: string;
 }
-
+// check ui 
 // Royal-blue dark gradient palette matching design.md §6.1 & §6.3
 const DEFAULT_BLUE_BLOBS = ["#144ccd", "#1f55e0", "#6694ff", "#0b1020"];
 const DEFAULT_BLUE_GLOW = ["#144ccd", "#7ea4ff", "#070a16", "#3d7bff", "#144ccd"];
