@@ -55,11 +55,20 @@ public class CommunityEvent {
     @Column(name = "speakers_json", columnDefinition = "TEXT")
     private String speakersJson;
 
+    @Column(name = "announcements_json", columnDefinition = "TEXT")
+    private String announcementsJson;
+
     @Column(name = "xp_reward", nullable = false)
     private int xpReward = 0;
 
     @Column(nullable = false, length = 20)
     private String status = "UPCOMING";
+
+    @Column(name = "core_team_domain", length = 100)
+    private String coreTeamDomain;
+
+    @Column(name = "created_by_user_id")
+    private UUID createdByUserId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -1,5 +1,9 @@
 import type React from "react";
-import type { CommunityEventItem, CreateCommunityEventPayload } from "@/lib/auth";
+import type {
+  CommunityEventItem,
+  CreateCommunityEventPayload,
+  EventParticipantItem,
+} from "@/lib/auth";
 import { CORE_EVENTS_STORAGE_KEY, GRADS, HUES, MONTHS } from "./data";
 import type { CoreEvent, EventCategory, EventMode, SpeakerEntry } from "./types";
 
@@ -107,10 +111,15 @@ export function todayIso(): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-export function loadStoredEvents(): CoreEvent[] {
-  if (typeof window === "undefined") return [];
+function eventsStorageKey(domain?: string | null): string {
+  const clean = (domain || "").trim().toLowerCase();
+  return clean ? `${CORE_EVENTS_STORAGE_KEY}:${clean}` : CORE_EVENTS_STORAGE_KEY;
+}
+
+export function loadStoredEvents(domain?: string | null): CoreEvent[] {
+  if (typeof window === "undefined" || !domain?.trim()) return [];
   try {
-    const raw = localStorage.getItem(CORE_EVENTS_STORAGE_KEY);
+    const raw = localStorage.getItem(eventsStorageKey(domain));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as CoreEvent[]) : [];
@@ -119,17 +128,22 @@ export function loadStoredEvents(): CoreEvent[] {
   }
 }
 
-export function saveStoredEvents(events: CoreEvent[], onOversize?: () => void): void {
-  if (typeof window === "undefined") return;
+export function saveStoredEvents(
+  events: CoreEvent[],
+  onOversize?: () => void,
+  domain?: string | null
+): void {
+  if (typeof window === "undefined" || !domain?.trim()) return;
+  const key = eventsStorageKey(domain);
   try {
-    localStorage.setItem(CORE_EVENTS_STORAGE_KEY, JSON.stringify(events));
+    localStorage.setItem(key, JSON.stringify(events));
   } catch {
     onOversize?.();
     const slim = events.map((x) =>
       x.img && x.img.length > 300000 ? { ...x, img: "" } : x
     );
     try {
-      localStorage.setItem(CORE_EVENTS_STORAGE_KEY, JSON.stringify(slim));
+      localStorage.setItem(key, JSON.stringify(slim));
     } catch {
       // ignore if still above quota
     }
@@ -246,8 +260,81 @@ export function apiEventToCoreEvent(item: CommunityEventItem): CoreEvent {
     venue: item.location || "",
     points: Array.isArray(item.keyPoints) ? item.keyPoints : [],
     speakers,
+    announcements: Array.isArray(item.announcements) ? item.announcements : [],
     spk: speakers.map((s) => s.name).filter(Boolean).join(", "),
     role: speakers.map((s) => s.role).filter(Boolean).join(", "),
     xp: item.xpReward ?? 50,
+    coreTeamDomain: item.coreTeamDomain || undefined,
   };
+}
+
+export function formatRegistrationDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function formatRegistrationTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const str = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function exportParticipantsToExcelCsv(
+  eventName: string,
+  participants: EventParticipantItem[]
+): void {
+  const headers = [
+    "Serial No.",
+    "Name",
+    "Department",
+    "Year",
+    "GitHub",
+    "LinkedIn",
+    "Registration Date",
+    "Registration Time",
+  ];
+  const rows = participants.map((p) => [
+    p.serialNo,
+    p.fullName,
+    p.department || "",
+    p.collegeYear || "",
+    p.githubUrl || (p.githubUsername ? `https://github.com/${p.githubUsername}` : ""),
+    p.linkedinUrl || "",
+    formatRegistrationDate(p.registeredAt),
+    formatRegistrationTime(p.registeredAt),
+  ]);
+
+  const csvContent =
+    "\uFEFF" +
+    [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const slug =
+    eventName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || "event";
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slug}-participants.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }

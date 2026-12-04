@@ -16,6 +16,7 @@ interface OverviewSectionProps {
   allEvents: CoreEvent[];
   onNavigate: (route: CoreRoute) => void;
   onNewEvent: (e: React.MouseEvent<HTMLElement>) => void;
+  onViewEvent?: (ev: CoreEvent) => void;
 }
 
 export function OverviewSection({
@@ -28,6 +29,7 @@ export function OverviewSection({
   allEvents,
   onNavigate,
   onNewEvent,
+  onViewEvent,
 }: OverviewSectionProps) {
   return (
     <section className={`view${active ? " on" : ""}`} data-view="overview">
@@ -114,6 +116,7 @@ export function OverviewSection({
                   key={ev.id}
                   ev={ev}
                   index={Math.max(0, allEvents.indexOf(ev))}
+                  onView={onViewEvent}
                 />
               ))
             ) : (

@@ -88,6 +88,35 @@ export interface LeaderboardResponse {
   entries: LeaderboardEntry[];
 }
 
+export interface EventAnnouncementItem {
+  id: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface EventParticipantItem {
+  serialNo: number;
+  userId: string;
+  fullName: string;
+  email: string;
+  department: string | null;
+  collegeYear: string | null;
+  githubUsername: string | null;
+  githubUrl: string | null;
+  linkedinUrl: string | null;
+  registeredAt: string;
+  attended: boolean;
+}
+
+export interface UpdateCommunityEventPayload {
+  eventDate?: string;
+  eventTime?: string;
+  duration?: string;
+  eventMode?: string;
+  location?: string;
+  speakers?: Array<{ name: string; role: string }>;
+}
+
 export interface CommunityEventItem {
   id: string;
   title: string;
@@ -102,8 +131,10 @@ export interface CommunityEventItem {
   googleFormUrl?: string | null;
   keyPoints?: string[];
   speakers?: Array<{ name: string; role: string }>;
+  announcements?: EventAnnouncementItem[];
   xpReward: number;
   status: string;
+  coreTeamDomain?: string | null;
   registered: boolean;
   attended: boolean;
   attendedAt: string | null;
@@ -411,6 +442,51 @@ export async function deleteCommunityEvent(
 ): Promise<{ deleted: boolean; eventId: string }> {
   return requestJson<{ deleted: boolean; eventId: string }>(
     `/api/events/${encodeURIComponent(eventId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function fetchEventParticipants(
+  eventId: string
+): Promise<EventParticipantItem[]> {
+  return requestJson<EventParticipantItem[]>(
+    `/api/events/${encodeURIComponent(eventId)}/participants`,
+    { method: "GET" }
+  );
+}
+
+export async function updateCommunityEvent(
+  eventId: string,
+  payload: UpdateCommunityEventPayload
+): Promise<CommunityEventItem> {
+  return requestJson<CommunityEventItem>(
+    `/api/events/${encodeURIComponent(eventId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function createEventAnnouncement(
+  eventId: string,
+  message: string
+): Promise<CommunityEventItem> {
+  return requestJson<CommunityEventItem>(
+    `/api/events/${encodeURIComponent(eventId)}/announcements`,
+    {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    }
+  );
+}
+
+export async function deleteEventAnnouncement(
+  eventId: string,
+  announcementId: string
+): Promise<CommunityEventItem> {
+  return requestJson<CommunityEventItem>(
+    `/api/events/${encodeURIComponent(eventId)}/announcements/${encodeURIComponent(announcementId)}`,
     { method: "DELETE" }
   );
 }

@@ -67,10 +67,75 @@ function saveState(next: UserState): void {
   }
 }
 
+const USER_EVENTS_CACHE_KEY = "gdg-user-events-cache";
+
+interface CachedEventsPayload {
+  userId?: string;
+  data: EventsResponse;
+}
+
+function loadCachedEvents(): CachedEventsPayload | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(USER_EVENTS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedEventsPayload;
+    if (parsed && parsed.data && Array.isArray(parsed.data.events)) {
+      return parsed;
+    }
+  } catch {
+    // ignore cache parse errors
+  }
+  return null;
+}
+
+function saveCachedEvents(userId: string | undefined, data: EventsResponse): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(USER_EVENTS_CACHE_KEY, JSON.stringify({ userId, data }));
+  } catch {
+    try {
+      const compact: EventsResponse = {
+        ...data,
+        events: data.events.map((ev) =>
+          ev.coverImage && ev.coverImage.length > 60000
+            ? { ...ev, coverImage: null }
+            : ev
+        ),
+      };
+      localStorage.setItem(
+        USER_EVENTS_CACHE_KEY,
+        JSON.stringify({ userId, data: compact })
+      );
+    } catch {
+      // ignore storage quota failure
+    }
+  }
+}
+
+function clearCachedEvents(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(USER_EVENTS_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function routeFromHash(): UserRoute {
   if (typeof window === "undefined") return "dashboard";
-  const h = (window.location.hash || "").replace(/^#\/?/, "") as UserRoute;
+  const raw = (window.location.hash || "").replace(/^#\/?/, "");
+  if (raw.startsWith("events/")) return "events";
+  const h = raw as UserRoute;
   return ROUTES[h] ? h : "dashboard";
+}
+
+function eventIdFromHash(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = (window.location.hash || "").replace(/^#\/?/, "");
+  if (!raw.startsWith("events/")) return null;
+  const id = raw.slice("events/".length).trim();
+  return id || null;
 }
 
 export default function UserDashboard() {
@@ -90,7 +155,8 @@ export default function UserDashboard() {
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [achievementsData, setAchievementsData] = useState<AchievementsResponse | null>(null);
   const [eventsData, setEventsData] = useState<EventsResponse | null>(null);
-  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const router = useRouter();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -98,6 +164,9 @@ export default function UserDashboard() {
   const bootedRef = useRef(false);
   const drawerOpenRef = useRef(false);
   const curRef = useRef<UserRoute>("dashboard");
+  const currentUserIdRef = useRef<string | undefined>(undefined);
+  const cachedUserIdRef = useRef<string | undefined>(undefined);
+  const eventsFetchedFromServerRef = useRef(false);
 
   useEffect(() => {
     curRef.current = cur;
@@ -140,13 +209,21 @@ export default function UserDashboard() {
     }
 
     const loaded = loadState();
+    const cachedEvents = loadCachedEvents();
     const initialRoute = routeFromHash();
+    const initialEventId = eventIdFromHash();
     curRef.current = initialRoute;
     document.title = `${TITLES[initialRoute]} · GDG on Campus NSEC`;
 
     queueMicrotask(() => {
       setTheme(resolvedTheme);
       setState(loaded);
+      if (cachedEvents) {
+        cachedUserIdRef.current = cachedEvents.userId;
+        setEventsData(cachedEvents.data);
+        setEventsLoading(false);
+      }
+      setSelectedEventId(initialEventId);
       setCur(initialRoute);
       setHydrated(true);
     });
@@ -156,37 +233,57 @@ export default function UserDashboard() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchCurrentUser()
-      .then((user) => {
-        if (cancelled) return;
-        if (!user) {
-          router.replace("/login?role=participant");
-          return;
-        }
-        setCurrentUser(user);
-      })
-      .catch(() => {
-        // Backend may not be running in local UI preview; keep non-blocking
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
   const refreshEvents = useCallback(async () => {
     try {
       const data = await fetchEvents();
       setEventsData(data);
+      saveCachedEvents(currentUserIdRef.current, data);
     } catch {
       // keep existing state on transient failure
     }
   }, []);
 
   useEffect(() => {
-    if (!currentUser) return;
     let cancelled = false;
+
+    fetchCurrentUser()
+      .then((user) => {
+        if (cancelled) return;
+        if (!user) {
+          clearCachedEvents();
+          router.replace("/login?role=participant");
+          return;
+        }
+        currentUserIdRef.current = user.id;
+        if (
+          cachedUserIdRef.current &&
+          cachedUserIdRef.current !== user.id &&
+          !eventsFetchedFromServerRef.current
+        ) {
+          clearCachedEvents();
+          setEventsData(null);
+          setEventsLoading(true);
+        }
+        setCurrentUser(user);
+      })
+      .catch(() => {
+        // Backend may not be running in local UI preview; keep non-blocking
+      });
+
+    // Fetch events & achievements immediately in parallel with user auth check
+    fetchEvents()
+      .then((data) => {
+        if (!cancelled) {
+          eventsFetchedFromServerRef.current = true;
+          setEventsData(data);
+          setEventsLoading(false);
+          saveCachedEvents(currentUserIdRef.current, data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setEventsLoading(false);
+      });
+
     fetchAchievements()
       .then((data) => {
         if (!cancelled) setAchievementsData(data);
@@ -194,20 +291,19 @@ export default function UserDashboard() {
       .catch(() => {
         // keep existing state on transient failure
       });
-    fetchEvents()
-      .then((data) => {
-        if (!cancelled) {
-          setEventsData(data);
-          setEventsLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setEventsLoading(false);
-      });
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshEvents();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [currentUser]);
+  }, [refreshEvents, router]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -658,19 +754,64 @@ export default function UserDashboard() {
     }
   }, []);
 
+  const openEventDetail = useCallback(
+    (eventId: string) => {
+      setSelectedEventId(eventId);
+      const targetHash = `#/events/${eventId}`;
+      if (window.location.hash !== targetHash) {
+        try {
+          window.history.pushState(null, "", targetHash);
+        } catch {
+          window.location.hash = targetHash;
+        }
+      }
+      closeDrawer();
+      if (curRef.current !== "events") {
+        setCur("events");
+        document.title = `${TITLES.events} · GDG on Campus NSEC`;
+        requestAnimationFrame(() => runViewEntrance("events", false));
+      }
+      window.scrollTo(0, 0);
+    },
+    [closeDrawer, runViewEntrance]
+  );
+
+  const closeEventDetail = useCallback(() => {
+    setSelectedEventId(null);
+    if (window.location.hash !== "#/events") {
+      try {
+        window.history.pushState(null, "", "#/events");
+      } catch {
+        window.location.hash = "#/events";
+      }
+    }
+    window.scrollTo(0, 0);
+  }, []);
+
   const go = useCallback(
     (name: UserRoute) => {
       const targetRoute: UserRoute = ROUTES[name] ? name : "dashboard";
+      if (targetRoute !== "events") {
+        setSelectedEventId(null);
+      }
       if (targetRoute === curRef.current) {
-        closeDrawer();
+        if (targetRoute === "events" && eventIdFromHash()) {
+          closeEventDetail();
+        } else {
+          closeDrawer();
+        }
         return;
       }
       const outEl = document.querySelector<HTMLElement>(`.view[data-view="${curRef.current}"]`);
-      if (window.location.hash !== `#/${targetRoute}`) {
+      const nextHash =
+        targetRoute === "events" && eventIdFromHash()
+          ? `#/events/${eventIdFromHash()}`
+          : `#/${targetRoute}`;
+      if (window.location.hash !== nextHash) {
         try {
-          window.history.pushState(null, "", `#/${targetRoute}`);
+          window.history.pushState(null, "", nextHash);
         } catch {
-          window.location.hash = `#/${targetRoute}`;
+          window.location.hash = nextHash;
         }
       }
       closeDrawer();
@@ -696,7 +837,7 @@ export default function UserDashboard() {
         requestAnimationFrame(() => runViewEntrance(targetRoute, false));
       }
     },
-    [closeDrawer, runViewEntrance]
+    [closeDrawer, closeEventDetail, runViewEntrance]
   );
 
   // Boot animations & global listeners
@@ -764,7 +905,13 @@ export default function UserDashboard() {
       .to(tickOn, { opacity: 0.35, duration: 0.25, stagger: 0.03, ease: "sine.inOut" }, 0)
       .to(tickOn, { opacity: 1, duration: 0.3, stagger: 0.03, ease: "sine.inOut" }, "<.12");
 
-    const onHash = () => go(routeFromHash());
+    const onHash = () => {
+      setSelectedEventId(eventIdFromHash());
+      const nextRoute = routeFromHash();
+      if (nextRoute !== curRef.current) {
+        go(nextRoute);
+      }
+    };
     const onResize = () => syncDrawer();
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -1078,6 +1225,7 @@ export default function UserDashboard() {
           }}
           onCloseDrawer={closeDrawer}
           onLogout={async () => {
+            clearCachedEvents();
             try {
               await logoutUser();
             } catch {
@@ -1131,22 +1279,45 @@ export default function UserDashboard() {
             evTab={evTab}
             eventsData={eventsData}
             loading={eventsLoading}
+            selectedEventId={selectedEventId}
+            onOpenDetail={openEventDetail}
+            onCloseDetail={closeEventDetail}
             onTabChange={(v) => {
               setEvTab(v);
               requestAnimationFrame(() => listAnim(".ecard", document.getElementById("egrid")));
             }}
             onToggleReg={async (ev: CommunityEventItem) => {
               if (ev.attended) return;
+              const nextRegistered = !ev.registered;
+              const prevData = eventsData;
+              if (prevData) {
+                const optimistic: EventsResponse = {
+                  ...prevData,
+                  events: prevData.events.map((item) =>
+                    item.id === ev.id ? { ...item, registered: nextRegistered } : item
+                  ),
+                };
+                setEventsData(optimistic);
+                saveCachedEvents(currentUserIdRef.current, optimistic);
+              }
               try {
                 if (ev.registered) {
                   await unregisterFromEvent(ev.id);
                   toast("Registration cancelled");
                 } else {
                   await registerForEvent(ev.id);
-                  toast(`Registered for ${ev.title}!`);
+                  toast(
+                    ev.googleFormUrl
+                      ? "Please fill this form to confirm registering."
+                      : `Registered for ${ev.title}!`
+                  );
                 }
                 await refreshEvents();
               } catch (err) {
+                if (prevData) {
+                  setEventsData(prevData);
+                  saveCachedEvents(currentUserIdRef.current, prevData);
+                }
                 toast(
                   err instanceof Error
                     ? err.message
@@ -1154,7 +1325,6 @@ export default function UserDashboard() {
                 );
               }
             }}
-            onNavigate={go}
             onToast={toast}
           />
 

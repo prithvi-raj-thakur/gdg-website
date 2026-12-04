@@ -2,9 +2,8 @@
 
 import React, { useState } from "react";
 import gsap from "gsap";
-import type { CommunityEventItem, EventsResponse } from "@/lib/auth";
+import type { EventsResponse, CommunityEventItem } from "@/lib/auth";
 import { EV_TITLES } from "../data";
-import type { UserRoute } from "../types";
 import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
 import { SplitWords } from "../components/SplitHeading";
@@ -15,9 +14,11 @@ interface EventsViewProps {
   evTab: string;
   eventsData: EventsResponse | null;
   loading?: boolean;
+  selectedEventId?: string | null;
+  onOpenDetail?: (eventId: string) => void;
+  onCloseDetail?: () => void;
   onTabChange: (tab: string) => void;
   onToggleReg: (event: CommunityEventItem) => void;
-  onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
 }
 
@@ -73,12 +74,30 @@ export function EventsView({
   evTab,
   eventsData,
   loading,
+  selectedEventId,
+  onOpenDetail,
+  onCloseDetail,
   onTabChange,
   onToggleReg,
-  onNavigate,
   onToast,
 }: EventsViewProps) {
-  const [detailEventId, setDetailEventId] = useState<string | null>(null);
+  const [localDetailId, setLocalDetailId] = useState<string | null>(null);
+  const [formPromptEvent, setFormPromptEvent] =
+    useState<CommunityEventItem | null>(null);
+
+  const activeDetailId =
+    selectedEventId !== undefined ? selectedEventId : localDetailId;
+
+  const openDetailPage = (eventId: string) => {
+    if (onOpenDetail) onOpenDetail(eventId);
+    else setLocalDetailId(eventId);
+  };
+
+  const closeDetailPage = () => {
+    if (onCloseDetail) onCloseDetail();
+    else setLocalDetailId(null);
+  };
+
   const allEvents = eventsData?.events ?? [];
   const upcomingEvents = allEvents.filter(
     (e) => e.status.toUpperCase() === "UPCOMING"
@@ -86,15 +105,24 @@ export function EventsView({
   const featured = upcomingEvents[0] ?? null;
   const featuredDate = featured ? formatDateParts(featured.eventDate) : null;
   const detailEvent =
-    detailEventId ? allEvents.find((e) => e.id === detailEventId) ?? null : null;
+    activeDetailId ? allEvents.find((e) => e.id === activeDetailId) ?? null : null;
+
+  const handleRegisterClick = (ev: CommunityEventItem) => {
+    if (ev.attended) return;
+    const isUpcoming = ev.status.toUpperCase() === "UPCOMING";
+    const willRegister = !ev.registered && isUpcoming;
+    onToggleReg(ev);
+    if (willRegister && ev.googleFormUrl) {
+      setFormPromptEvent(ev);
+    }
+  };
 
   const list = allEvents.filter((e) => {
     const status = e.status.toUpperCase();
-    const cat = (e.category || "").toLowerCase();
     if (evTab === "up") return status === "UPCOMING";
+    if (evTab === "my") return e.registered || e.attended;
     if (evTab === "past") return status !== "UPCOMING";
-    if (evTab === "challenges") return cat.includes("challeng");
-    return cat.includes(evTab);
+    return status === "UPCOMING";
   });
 
   const bounceBtn = (el: HTMLElement | null) => {
@@ -108,6 +136,333 @@ export function EventsView({
       );
     }
   };
+
+  const formPromptModal = formPromptEvent?.googleFormUrl ? (
+    <div
+      className="av-modal-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="evFormPromptTitle"
+      onClick={() => setFormPromptEvent(null)}
+    >
+      <div className="av-modal" onClick={(ev) => ev.stopPropagation()}>
+        <div className="av-modal-head">
+          <h3 id="evFormPromptTitle">Confirm Your Registration</h3>
+          <button
+            type="button"
+            className="av-modal-close"
+            aria-label="Close registration prompt"
+            onClick={() => setFormPromptEvent(null)}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+        <p style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 12 }}>
+          {formPromptEvent.title}
+        </p>
+        <div className="ev-form-prompt-msg">
+          Please fill this form to confirm registering.
+        </div>
+        <div className="ev-form-prompt-actions">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setFormPromptEvent(null)}
+          >
+            Close
+          </button>
+          <a
+            href={formPromptEvent.googleFormUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn"
+            onClick={() => setFormPromptEvent(null)}
+          >
+            Open Form <Icon name="ext" />
+          </a>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  if (activeDetailId) {
+    const isDetailUpcoming = detailEvent
+      ? detailEvent.status.toUpperCase() === "UPCOMING"
+      : false;
+    const detailDate = detailEvent ? formatDateParts(detailEvent.eventDate) : null;
+
+    return (
+      <section className={`view${active ? " on" : ""}`} data-view="events">
+        <div className="ev-page-back">
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={closeDetailPage}
+          >
+            <Icon name="chev-l" />
+            Back to Events
+          </button>
+        </div>
+
+        {!detailEvent ? (
+          <Card className="c12" dataK="evdetail">
+            <div className="empty" style={{ padding: "48px 20px" }}>
+              {loading && !allEvents.length
+                ? "Loading event details..."
+                : "Event not found or removed."}
+            </div>
+          </Card>
+        ) : (
+          <>
+            <div className="page-head sm">
+              <div>
+                <h1>{detailEvent.title}</h1>
+                <p>
+                  {detailEvent.category || "Workshop"} ·{" "}
+                  {detailEvent.eventMode || "Offline"} · +{detailEvent.xpReward} XP
+                </p>
+              </div>
+              <div className="ph-actions">
+                {detailEvent.attended ? (
+                  <button type="button" className="btn done" disabled>
+                    <Icon name="check" />
+                    Attended
+                  </button>
+                ) : isDetailUpcoming ? (
+                  <button
+                    type="button"
+                    className={`btn${detailEvent.registered ? " done" : ""}`}
+                    onClick={() => handleRegisterClick(detailEvent)}
+                  >
+                    {detailEvent.registered ? (
+                      <>
+                        <Icon name="check" />
+                        Registered
+                      </>
+                    ) : (
+                      <>
+                        Register Now
+                        <Icon name="arrow" />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button type="button" className="btn ghost" disabled>
+                    Closed
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid">
+              <Card className="c12" dataK="evdetailHero">
+                <div className="ev-page-hero">
+                  {detailEvent.coverImage ? (
+                    <div className="ev-page-cover">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={detailEvent.coverImage} alt={detailEvent.title} />
+                    </div>
+                  ) : null}
+                  <div className="ev-page-summary">
+                    <div className="ecard-tags">
+                      <span className="ecard-tag">
+                        {detailEvent.category || "Workshop"}
+                      </span>
+                      {detailEvent.eventMode ? (
+                        <span className="ecard-tag">{detailEvent.eventMode}</span>
+                      ) : null}
+                      <span className="dpill">+{detailEvent.xpReward} XP</span>
+                      {detailEvent.attended ? (
+                        <span className="dpill">Attended</span>
+                      ) : detailEvent.registered ? (
+                        <span className="dpill">Registered</span>
+                      ) : !isDetailUpcoming ? (
+                        <span className="dpill past">Completed</span>
+                      ) : null}
+                    </div>
+
+                    <div className="ev-page-kv">
+                      <div className="ev-page-kv-item">
+                        <span>Date &amp; Time</span>
+                        <b>
+                          {detailDate?.full}
+                          {detailEvent.eventTime
+                            ? ` · ${formatEventTimeLabel(detailEvent.eventTime)}`
+                            : ""}
+                        </b>
+                      </div>
+                      <div className="ev-page-kv-item">
+                        <span>Duration</span>
+                        <b>{detailEvent.duration || "TBD"}</b>
+                      </div>
+                      <div className="ev-page-kv-item">
+                        <span>
+                          {detailEvent.eventMode === "Online"
+                            ? "Meeting Link"
+                            : "Venue"}
+                        </span>
+                        {looksLikeUrl(detailEvent.location) ? (
+                          <a
+                            href={detailEvent.location || "#"}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {detailEvent.location}
+                          </a>
+                        ) : (
+                          <b>{detailEvent.location || "Campus / TBA"}</b>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="c8" dataK="evdetailBody">
+                <div className="head">
+                  <h3>About this event</h3>
+                </div>
+                {detailEvent.description ? (
+                  <div className="ev-page-desc">{detailEvent.description}</div>
+                ) : (
+                  <p style={{ color: "var(--muted)" }}>
+                    No description provided for this event yet.
+                  </p>
+                )}
+
+                {detailEvent.keyPoints && detailEvent.keyPoints.length > 0 ? (
+                  <div style={{ marginTop: 24 }}>
+                    <div className="head" style={{ marginBottom: 10 }}>
+                      <h3>What you&apos;ll get</h3>
+                    </div>
+                    <ul className="ev-page-points">
+                      {detailEvent.keyPoints.map((pt, idx) => (
+                        <li key={`${idx}-${pt}`}>
+                          <Icon name="check" />
+                          <span>{pt}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </Card>
+
+              <Card className="c4" dataK="evdetailSide">
+                <div className="head">
+                  <h3>Participation</h3>
+                </div>
+                <div className="ev-page-regbox">
+                  <div className="ev-page-xp">
+                    <span>Attendance reward</span>
+                    <b>+{detailEvent.xpReward} XP</b>
+                  </div>
+                  {detailEvent.attended ? (
+                    <button type="button" className="btn done block" disabled>
+                      <Icon name="check" />
+                      Attended
+                    </button>
+                  ) : isDetailUpcoming ? (
+                    <button
+                      type="button"
+                      className={`btn block${detailEvent.registered ? " done" : ""}`}
+                      onClick={() => handleRegisterClick(detailEvent)}
+                    >
+                      {detailEvent.registered ? (
+                        <>
+                          <Icon name="check" />
+                          Registered
+                        </>
+                      ) : (
+                        <>
+                          Register Now
+                          <Icon name="arrow" />
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <button type="button" className="btn ghost block" disabled>
+                      Registration Closed
+                    </button>
+                  )}
+                </div>
+
+                {detailEvent.speakers && detailEvent.speakers.length > 0 ? (
+                  <div style={{ marginTop: 22 }}>
+                    <div className="head" style={{ marginBottom: 10 }}>
+                      <h3>
+                        {detailEvent.speakers.length > 1 ? "Speakers" : "Speaker"}
+                      </h3>
+                    </div>
+                    <div className="ev-page-speakers">
+                      {detailEvent.speakers.map((sp, idx) => (
+                        <div key={`${idx}-${sp.name}`} className="ev-page-spk">
+                          <span className="ev-page-spk-av">
+                            {(sp.name.trim().charAt(0) || "S").toUpperCase()}
+                          </span>
+                          <div className="av-modal-meta">
+                            <b>{sp.name || "Guest Speaker"}</b>
+                            {sp.role ? <span>{sp.role}</span> : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {detailEvent.registered || detailEvent.attended ? (
+                  <div className="ev-announce">
+                    <div className="ev-announce-head">
+                      <Icon name="bell" />
+                      <span>Event Announcement</span>
+                    </div>
+                    {detailEvent.googleFormUrl ? (
+                      <>
+                        <p>Please fill this form to confirm registering.</p>
+                        <a
+                          href={detailEvent.googleFormUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn sm block"
+                        >
+                          Fill Google Form <Icon name="ext" />
+                        </a>
+                      </>
+                    ) : null}
+                    {detailEvent.announcements && detailEvent.announcements.length > 0 ? (
+                      <div className="ev-announce-list">
+                        {detailEvent.announcements.map((ann) => (
+                          <div key={ann.id} className="ev-announce-item">
+                            <p>{ann.message}</p>
+                            {ann.createdAt ? (
+                              <span>
+                                {new Date(ann.createdAt).toLocaleString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : !detailEvent.googleFormUrl ? (
+                      <p>
+                        You are registered! Check back here for session updates and
+                        check-in instructions.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </Card>
+            </div>
+          </>
+        )}
+
+        {formPromptModal}
+      </section>
+    );
+  }
 
   return (
     <section className={`view${active ? " on" : ""}`} data-view="events">
@@ -130,21 +485,6 @@ export function EventsView({
           </button>
         </div>
       </div>
-
-      <SlidingTabs
-        name="events"
-        className="tabs-row"
-        active={evTab}
-        onChange={onTabChange}
-        tabs={[
-          { value: "up", label: "Upcoming" },
-          { value: "past", label: "Past Events" },
-          { value: "hackathon", label: "Hackathon" },
-          { value: "seminar", label: "Seminar" },
-          { value: "workshop", label: "Workshop" },
-          { value: "challenges", label: "Challenges" },
-        ]}
-      />
 
       <div className="grid">
         <Card className="c8" dataK="evfeat">
@@ -192,7 +532,7 @@ export function EventsView({
                     className={`btn${featured.registered ? " done" : ""}`}
                     id="regBwg"
                     data-reg={featured.id}
-                    onClick={() => onToggleReg(featured)}
+                    onClick={() => handleRegisterClick(featured)}
                   >
                     {featured.attended ? (
                       <>
@@ -213,7 +553,7 @@ export function EventsView({
                   <button
                     type="button"
                     className="btn ghost"
-                    onClick={() => setDetailEventId(featured.id)}
+                    onClick={() => openDetailPage(featured.id)}
                   >
                     View More
                   </button>
@@ -252,24 +592,30 @@ export function EventsView({
             </div>
           </div>
         </Card>
+      </div>
 
-        <Card className="c12" dataK="evmore">
-          <div className="head">
-            <h3 id="evMoreTitle">{EV_TITLES[evTab] || "Events"}</h3>
-            <a
-              href="#/events"
-              className="link"
-              data-go="events"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("events");
-              }}
-            >
-              View All <Icon name="chev-r" />
-            </a>
-          </div>
-          <div className="egrid" id="egrid">
-            {list.length ? (
+      <div style={{ marginTop: 18 }}>
+        <SlidingTabs
+          name="events"
+          className="tabs-row"
+          active={evTab}
+          onChange={onTabChange}
+          tabs={[
+            { value: "up", label: "Upcoming Events" },
+            { value: "my", label: "My Events" },
+            { value: "past", label: "Past Events" },
+          ]}
+        />
+
+        <div className="grid">
+          <Card className="c12" dataK="evmore">
+            <div className="head">
+              <h3 id="evMoreTitle">{EV_TITLES[evTab] || "Upcoming Events"}</h3>
+            </div>
+            <div className="egrid" id="egrid">
+            {loading && !allEvents.length ? (
+              <div className="empty">Loading events...</div>
+            ) : list.length ? (
               list.map((e) => {
                 const { icon, color } = categoryIcon(e.category || "Workshop");
                 const isUpcoming = e.status.toUpperCase() === "UPCOMING";
@@ -280,7 +626,7 @@ export function EventsView({
                     key={e.id}
                     className="ecard"
                     data-id={e.id}
-                    onClick={() => setDetailEventId(e.id)}
+                    onClick={() => openDetailPage(e.id)}
                   >
                     {e.coverImage ? (
                       <div className="ecard-cover">
@@ -323,7 +669,7 @@ export function EventsView({
                         className="btn ghost sm"
                         onClick={(ev) => {
                           ev.stopPropagation();
-                          setDetailEventId(e.id);
+                          openDetailPage(e.id);
                         }}
                       >
                         View More
@@ -345,7 +691,7 @@ export function EventsView({
                           data-reg={e.id}
                           onClick={(ev) => {
                             ev.stopPropagation();
-                            onToggleReg(e);
+                            handleRegisterClick(e);
                             bounceBtn(ev.currentTarget);
                           }}
                         >
@@ -380,186 +726,10 @@ export function EventsView({
             )}
           </div>
         </Card>
+        </div>
       </div>
 
-      {detailEvent ? (
-        <div
-          className="av-modal-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="evDetailTitle"
-          onClick={() => setDetailEventId(null)}
-        >
-          <div
-            className="av-modal ev-modal"
-            onClick={(ev) => ev.stopPropagation()}
-          >
-            <div className="av-modal-head">
-              <h3 id="evDetailTitle">{detailEvent.title}</h3>
-              <button
-                type="button"
-                className="av-modal-close"
-                aria-label="Close event details"
-                onClick={() => setDetailEventId(null)}
-              >
-                <Icon name="x" />
-              </button>
-            </div>
-
-            {detailEvent.coverImage ? (
-              <div className="ev-modal-cover">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={detailEvent.coverImage} alt={detailEvent.title} />
-              </div>
-            ) : null}
-
-            <div className="ecard-tags">
-              <span className="ecard-tag">{detailEvent.category || "Workshop"}</span>
-              {detailEvent.eventMode ? (
-                <span className="ecard-tag">{detailEvent.eventMode}</span>
-              ) : null}
-              <span className="dpill">+{detailEvent.xpReward} XP</span>
-              {detailEvent.attended ? (
-                <span className="dpill">Attended</span>
-              ) : detailEvent.registered ? (
-                <span className="dpill">Registered</span>
-              ) : detailEvent.status.toUpperCase() !== "UPCOMING" ? (
-                <span className="dpill past">Completed</span>
-              ) : null}
-            </div>
-
-            <div className="ev-modal-kv">
-              <div className="ev-modal-kv-item">
-                <span>Date &amp; Time</span>
-                <b>
-                  {formatDateParts(detailEvent.eventDate).full}
-                  {detailEvent.eventTime
-                    ? ` · ${formatEventTimeLabel(detailEvent.eventTime)}`
-                    : ""}
-                </b>
-              </div>
-              <div className="ev-modal-kv-item">
-                <span>Duration</span>
-                <b>{detailEvent.duration || "TBD"}</b>
-              </div>
-              <div className="ev-modal-kv-item">
-                <span>
-                  {detailEvent.eventMode === "Online" ? "Meeting Link" : "Venue"}
-                </span>
-                {looksLikeUrl(detailEvent.location) ? (
-                  <a
-                    href={detailEvent.location || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {detailEvent.location}
-                  </a>
-                ) : (
-                  <b>{detailEvent.location || "Campus / TBA"}</b>
-                )}
-              </div>
-              {detailEvent.googleFormUrl ? (
-                <div className="ev-modal-kv-item">
-                  <span>Google Form</span>
-                  <a
-                    href={detailEvent.googleFormUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open Registration Form
-                  </a>
-                </div>
-              ) : null}
-            </div>
-
-            {detailEvent.description ? (
-              <div className="ev-modal-section">
-                <h4>About this event</h4>
-                <div className="ev-modal-desc">{detailEvent.description}</div>
-              </div>
-            ) : null}
-
-            {detailEvent.keyPoints && detailEvent.keyPoints.length > 0 ? (
-              <div className="ev-modal-section">
-                <h4>What you&apos;ll get</h4>
-                <ul className="ev-modal-points">
-                  {detailEvent.keyPoints.map((pt, idx) => (
-                    <li key={`${idx}-${pt}`}>
-                      <Icon name="check" />
-                      <span>{pt}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {detailEvent.speakers && detailEvent.speakers.length > 0 ? (
-              <div className="ev-modal-section">
-                <h4>
-                  {detailEvent.speakers.length > 1 ? "Speakers" : "Speaker"}
-                </h4>
-                <div className="ev-modal-speakers">
-                  {detailEvent.speakers.map((sp, idx) => (
-                    <div key={`${idx}-${sp.name}`} className="ev-modal-spk">
-                      <span className="ev-modal-spk-av">
-                        {(sp.name.trim().charAt(0) || "S").toUpperCase()}
-                      </span>
-                      <div className="av-modal-meta">
-                        <b>{sp.name || "Guest Speaker"}</b>
-                        {sp.role ? <span>{sp.role}</span> : null}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="ev-modal-foot">
-              {detailEvent.googleFormUrl ? (
-                <a
-                  href={detailEvent.googleFormUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn ghost"
-                >
-                  Google Form <Icon name="ext" />
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => setDetailEventId(null)}
-              >
-                Close
-              </button>
-              {detailEvent.attended ? (
-                <button type="button" className="btn done" disabled>
-                  <Icon name="check" />
-                  Attended
-                </button>
-              ) : detailEvent.status.toUpperCase() === "UPCOMING" ? (
-                <button
-                  type="button"
-                  className={`btn${detailEvent.registered ? " done" : ""}`}
-                  onClick={() => onToggleReg(detailEvent)}
-                >
-                  {detailEvent.registered ? (
-                    <>
-                      <Icon name="check" />
-                      Registered
-                    </>
-                  ) : (
-                    <>
-                      Register Now
-                      <Icon name="arrow" />
-                    </>
-                  )}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {formPromptModal}
     </section>
   );
 }

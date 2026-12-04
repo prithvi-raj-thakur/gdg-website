@@ -25,9 +25,11 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -38,6 +40,41 @@ public class EventController {
     public record SpeakerDto(
         @Size(max = 120) String name,
         @Size(max = 140) String role
+    ) {}
+
+    public record EventAnnouncementDto(
+        String id,
+        String message,
+        Instant createdAt
+    ) {}
+
+    public record EventParticipantDto(
+        int serialNo,
+        UUID userId,
+        String fullName,
+        String email,
+        String department,
+        String collegeYear,
+        String githubUsername,
+        String githubUrl,
+        String linkedinUrl,
+        Instant registeredAt,
+        boolean attended
+    ) {}
+
+    public record UpdateCommunityEventRequest(
+        Instant eventDate,
+        @Size(max = 20) String eventTime,
+        @Size(max = 40) String duration,
+        @Size(max = 30) String eventMode,
+        @Size(max = 140) String location,
+        List<SpeakerDto> speakers
+    ) {}
+
+    public record CreateAnnouncementRequest(
+        @NotBlank(message = "Announcement message is required.")
+        @Size(max = 1000, message = "Announcement must be under 1000 characters.")
+        String message
     ) {}
 
     public record EventItemDto(
@@ -54,8 +91,10 @@ public class EventController {
         String googleFormUrl,
         List<String> keyPoints,
         List<SpeakerDto> speakers,
+        List<EventAnnouncementDto> announcements,
         int xpReward,
         String status,
+        String coreTeamDomain,
         boolean registered,
         boolean attended,
         Instant attendedAt
@@ -132,7 +171,16 @@ public class EventController {
     @GetMapping
     public ResponseEntity<EventsResponse> listEvents(Authentication authentication) {
         UUID userId = requireUserId(authentication);
+        AppUser caller = userRepository.findById(userId).orElse(null);
         List<CommunityEvent> events = eventRepository.findAllByOrderByEventDateAsc();
+        if (caller != null && caller.getRole() == UserRole.CORE_TEAM) {
+            String teamDomain = blankToNull(caller.getCoreTeamDomain());
+            events = events.stream()
+                .filter(ev -> teamDomain != null
+                    && ev.getCoreTeamDomain() != null
+                    && ev.getCoreTeamDomain().trim().equalsIgnoreCase(teamDomain))
+                .toList();
+        }
         Map<UUID, EventRegistration> regByEventId = registrationRepository.findAllByUserId(userId).stream()
             .collect(Collectors.toMap(r -> r.getEvent().getId(), Function.identity(), (a, b) -> a));
 
@@ -156,7 +204,7 @@ public class EventController {
         Authentication authentication,
         @Valid @RequestBody CreateCommunityEventRequest request
     ) {
-        requireVerifiedHost(authentication);
+        AppUser host = requireVerifiedHost(authentication);
 
         CommunityEvent event = new CommunityEvent();
         event.setTitle(request.title().trim());
@@ -170,6 +218,8 @@ public class EventController {
         event.setCoverImage(blankToNull(request.coverImage()));
         event.setGoogleFormUrl(sanitizeFormUrl(request.googleFormUrl()));
         event.setXpReward(Math.max(0, request.xpReward()));
+        event.setCreatedByUserId(host.getId());
+        event.setCoreTeamDomain(blankToNull(host.getCoreTeamDomain()));
         event.setStatus(
             (request.status() != null && !request.status().isBlank())
                 ? request.status().trim().toUpperCase()
@@ -184,19 +234,129 @@ public class EventController {
                 .toList();
         event.setKeyPoints(cleanPoints.isEmpty() ? null : MAPPER.writeValueAsString(cleanPoints));
 
-        List<SpeakerDto> cleanSpeakers = request.speakers() == null
-            ? List.of()
-            : request.speakers().stream()
-                .map(s -> new SpeakerDto(
-                    s.name() != null ? s.name().trim() : "",
-                    s.role() != null ? s.role().trim() : ""
-                ))
-                .filter(s -> !s.name().isEmpty() || !s.role().isEmpty())
-                .toList();
+        List<SpeakerDto> cleanSpeakers = sanitizeSpeakers(request.speakers());
         event.setSpeakersJson(cleanSpeakers.isEmpty() ? null : MAPPER.writeValueAsString(cleanSpeakers));
 
         CommunityEvent saved = eventRepository.save(event);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null));
+    }
+
+    @GetMapping("/{eventId}/participants")
+    public ResponseEntity<List<EventParticipantDto>> listEventParticipants(
+        Authentication authentication,
+        @PathVariable UUID eventId
+    ) {
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
+
+        AtomicInteger counter = new AtomicInteger(1);
+        List<EventParticipantDto> rows = registrationRepository
+            .findAllByEventIdWithUserOrderByRegisteredAtAsc(eventId)
+            .stream()
+            .map(reg -> {
+                AppUser u = reg.getUser();
+                String ghUser = blankToNull(u.getGithubUsername());
+                String ghUrl = blankToNull(u.getGithubUrl());
+                if (ghUrl == null && ghUser != null) {
+                    ghUrl = "https://github.com/" + ghUser;
+                }
+                return new EventParticipantDto(
+                    counter.getAndIncrement(),
+                    u.getId(),
+                    u.getFullName(),
+                    u.getEmail(),
+                    blankToNull(u.getDepartment()),
+                    blankToNull(u.getCollegeYear()),
+                    ghUser,
+                    ghUrl,
+                    blankToNull(u.getLinkedinUrl()),
+                    reg.getRegisteredAt(),
+                    reg.isAttended()
+                );
+            })
+            .toList();
+
+        return ResponseEntity.ok(rows);
+    }
+
+    @PatchMapping("/{eventId}")
+    @Transactional
+    public ResponseEntity<EventItemDto> updateEvent(
+        Authentication authentication,
+        @PathVariable UUID eventId,
+        @Valid @RequestBody UpdateCommunityEventRequest request
+    ) {
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
+
+        if (request.eventDate() != null) {
+            event.setEventDate(request.eventDate());
+            event.setStatus(request.eventDate().isBefore(Instant.now()) ? "PAST" : "UPCOMING");
+        }
+        if (request.eventTime() != null) {
+            event.setEventTime(blankToNull(request.eventTime()));
+        }
+        if (request.duration() != null) {
+            event.setDuration(blankToNull(request.duration()));
+        }
+        if (request.eventMode() != null) {
+            event.setEventMode(blankToNull(request.eventMode()));
+        }
+        if (request.location() != null) {
+            event.setLocation(blankToNull(request.location()));
+        }
+        if (request.speakers() != null) {
+            List<SpeakerDto> cleanSpeakers = sanitizeSpeakers(request.speakers());
+            event.setSpeakersJson(cleanSpeakers.isEmpty() ? null : MAPPER.writeValueAsString(cleanSpeakers));
+        }
+
+        CommunityEvent saved = eventRepository.save(event);
+        return ResponseEntity.ok(toDto(saved, null));
+    }
+
+    @PostMapping("/{eventId}/announcements")
+    @Transactional
+    public ResponseEntity<EventItemDto> createAnnouncement(
+        Authentication authentication,
+        @PathVariable UUID eventId,
+        @Valid @RequestBody CreateAnnouncementRequest request
+    ) {
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
+
+        List<EventAnnouncementDto> list = new ArrayList<>(parseAnnouncements(event.getAnnouncementsJson()));
+        list.add(0, new EventAnnouncementDto(
+            UUID.randomUUID().toString(),
+            request.message().trim(),
+            Instant.now()
+        ));
+        event.setAnnouncementsJson(MAPPER.writeValueAsString(list));
+
+        CommunityEvent saved = eventRepository.save(event);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null));
+    }
+
+    @DeleteMapping("/{eventId}/announcements/{announcementId}")
+    @Transactional
+    public ResponseEntity<EventItemDto> deleteAnnouncement(
+        Authentication authentication,
+        @PathVariable UUID eventId,
+        @PathVariable String announcementId
+    ) {
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
+
+        List<EventAnnouncementDto> next = parseAnnouncements(event.getAnnouncementsJson()).stream()
+            .filter(a -> !a.id().equals(announcementId))
+            .toList();
+        event.setAnnouncementsJson(next.isEmpty() ? null : MAPPER.writeValueAsString(next));
+
+        CommunityEvent saved = eventRepository.save(event);
+        return ResponseEntity.ok(toDto(saved, null));
     }
 
     @DeleteMapping("/{eventId}")
@@ -205,9 +365,9 @@ public class EventController {
         Authentication authentication,
         @PathVariable UUID eventId
     ) {
-        requireVerifiedHost(authentication);
-        CommunityEvent event = eventRepository.findById(eventId)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
         jdbcTemplate.update("DELETE FROM event_registrations WHERE event_id = ?", eventId);
         eventRepository.delete(event);
         return ResponseEntity.ok(Map.of("deleted", true, "eventId", eventId));
@@ -272,6 +432,35 @@ public class EventController {
         );
     }
 
+    private CommunityEvent findEventOrThrow(UUID eventId) {
+        return eventRepository.findById(eventId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+    }
+
+    private static void verifyHostOwnsEvent(AppUser host, CommunityEvent event) {
+        if (host.getRole() != UserRole.CORE_TEAM) return;
+        String hostDomain = blankToNull(host.getCoreTeamDomain());
+        String evDomain = blankToNull(event.getCoreTeamDomain());
+        if (hostDomain == null || evDomain == null || !hostDomain.equalsIgnoreCase(evDomain)) {
+            throw new ApiException(
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN",
+                "You can only manage events created by your Core Team."
+            );
+        }
+    }
+
+    private static List<SpeakerDto> sanitizeSpeakers(List<SpeakerDto> raw) {
+        if (raw == null) return List.of();
+        return raw.stream()
+            .map(s -> new SpeakerDto(
+                s.name() != null ? s.name().trim() : "",
+                s.role() != null ? s.role().trim() : ""
+            ))
+            .filter(s -> !s.name().isEmpty() || !s.role().isEmpty())
+            .toList();
+    }
+
     private static EventItemDto toDto(CommunityEvent ev, EventRegistration reg) {
         return new EventItemDto(
             ev.getId(),
@@ -287,12 +476,24 @@ public class EventController {
             ev.getGoogleFormUrl(),
             parseStringList(ev.getKeyPoints()),
             parseSpeakers(ev.getSpeakersJson()),
+            parseAnnouncements(ev.getAnnouncementsJson()),
             ev.getXpReward(),
             ev.getStatus(),
+            ev.getCoreTeamDomain(),
             reg != null,
             reg != null && reg.isAttended(),
             reg != null ? reg.getAttendedAt() : null
         );
+    }
+
+    private static List<EventAnnouncementDto> parseAnnouncements(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        try {
+            List<EventAnnouncementDto> list = MAPPER.readValue(raw, new TypeReference<>() {});
+            return list != null ? list : List.of();
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 
     private static List<String> parseStringList(String raw) {

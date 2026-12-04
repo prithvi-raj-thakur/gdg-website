@@ -19,6 +19,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.List;
 
@@ -148,14 +150,123 @@ class AdminAndCoreTeamTests {
         assertEquals(HttpStatus.CREATED, createdEv.getStatusCode());
         assertNotNull(createdEv.getBody());
         assertEquals("Hackathon", createdEv.getBody().category());
+        assertEquals("Web Development", createdEv.getBody().coreTeamDomain());
         assertEquals("https://forms.gle/test123", createdEv.getBody().googleFormUrl());
         assertEquals(50, createdEv.getBody().xpReward());
+
+        // Another domain Core Team member creates an event; Web Development should only see Web Development events
+        var androidReg = authController.registerCoreTeam(
+            new CoreTeamRegisterRequest(
+                "Aarav Android",
+                "Android Development",
+                "core.android@nsec.ac.in",
+                "Password@123"
+            ),
+            new MockHttpServletResponse()
+        );
+        adminController.approveCoreTeamMember(adminAuth, androidReg.getBody().user().id());
+        Authentication androidAuth = new UsernamePasswordAuthenticationToken(
+            new JwtService.JwtUserClaims(androidReg.getBody().user().id(), androidReg.getBody().user().email(), UserRole.CORE_TEAM),
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_CORE_TEAM"))
+        );
+        var androidEv = eventController.createEvent(
+            androidAuth,
+            new EventController.CreateCommunityEventRequest(
+                "Kotlin Compose Jam",
+                "Build Android apps with Jetpack Compose.",
+                "Workshop",
+                java.time.Instant.now().plusSeconds(172800),
+                "14:00",
+                "2 hours",
+                "Offline",
+                "Lab 2",
+                null,
+                null,
+                List.of(),
+                List.of(),
+                40,
+                "UPCOMING"
+            )
+        );
+
+        var webOnlyList = eventController.listEvents(coreAuth).getBody();
+        assertNotNull(webOnlyList);
+        assertTrue(webOnlyList.events().stream().anyMatch(e -> e.title().equals("AI Hackathon 2026")));
+        assertTrue(webOnlyList.events().stream().noneMatch(e -> e.title().equals("Kotlin Compose Jam")));
 
         var listed = eventController.listEvents(adminAuth).getBody();
         assertNotNull(listed);
         assertTrue(listed.events().stream().anyMatch(e -> e.title().equals("AI Hackathon 2026")));
+        assertTrue(listed.events().stream().anyMatch(e -> e.title().equals("Kotlin Compose Jam")));
+
+        // Approved Core Team can update date/time, location, speakers, post/delete announcements, and list participants
+        var updatedEv = eventController.updateEvent(
+            coreAuth,
+            createdEv.getBody().id(),
+            new EventController.UpdateCommunityEventRequest(
+                java.time.Instant.now().plusSeconds(259200),
+                "16:30",
+                null,
+                "Hybrid",
+                "Main Seminar Hall",
+                List.of(new EventController.SpeakerDto("Dr. Ananya Roy", "GDE AI"))
+            )
+        ).getBody();
+        assertNotNull(updatedEv);
+        assertEquals("16:30", updatedEv.eventTime());
+        assertEquals("Main Seminar Hall", updatedEv.location());
+        assertEquals(1, updatedEv.speakers().size());
+        assertEquals("Dr. Ananya Roy", updatedEv.speakers().get(0).name());
+
+        var announcedEv = eventController.createAnnouncement(
+            coreAuth,
+            createdEv.getBody().id(),
+            new EventController.CreateAnnouncementRequest("Bring your laptops fully charged!")
+        ).getBody();
+        assertNotNull(announcedEv);
+        assertEquals(1, announcedEv.announcements().size());
+        assertEquals("Bring your laptops fully charged!", announcedEv.announcements().get(0).message());
+
+        AppUser participant = new AppUser();
+        participant.setFullName("Sayan Ghosh");
+        participant.setEmail("sayan.ghosh@nsec.ac.in");
+        participant.setRole(UserRole.PARTICIPANT);
+        participant.setEmailVerified(true);
+        participant.setAgreedCodeOfConduct(true);
+        participant.setDepartment("CSE");
+        participant.setCollegeYear("3rd Year");
+        participant.setGithubUsername("sayanghosh");
+        participant.setLinkedinUrl("https://linkedin.com/in/sayanghosh");
+        participant = userRepository.save(participant);
+
+        Authentication participantAuth = new UsernamePasswordAuthenticationToken(
+            new JwtService.JwtUserClaims(participant.getId(), participant.getEmail(), UserRole.PARTICIPANT),
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_PARTICIPANT"))
+        );
+        eventController.register(participantAuth, createdEv.getBody().id());
+
+        var participants = eventController.listEventParticipants(coreAuth, createdEv.getBody().id()).getBody();
+        assertNotNull(participants);
+        assertEquals(1, participants.size());
+        assertEquals(1, participants.get(0).serialNo());
+        assertEquals("Sayan Ghosh", participants.get(0).fullName());
+        assertEquals("CSE", participants.get(0).department());
+        assertEquals("3rd Year", participants.get(0).collegeYear());
+        assertEquals("sayanghosh", participants.get(0).githubUsername());
+        assertEquals("https://linkedin.com/in/sayanghosh", participants.get(0).linkedinUrl());
+
+        var afterDelAnn = eventController.deleteAnnouncement(
+            coreAuth,
+            createdEv.getBody().id(),
+            announcedEv.announcements().get(0).id()
+        ).getBody();
+        assertNotNull(afterDelAnn);
+        assertTrue(afterDelAnn.announcements().isEmpty());
 
         eventController.deleteEvent(coreAuth, createdEv.getBody().id());
+        eventController.deleteEvent(androidAuth, androidEv.getBody().id());
 
         // 8. Admin can delete a Core Team member
         var deletedRes = adminController.deleteCoreTeamMember(adminAuth, reg2.getBody().user().id());

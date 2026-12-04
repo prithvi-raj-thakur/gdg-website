@@ -9,6 +9,12 @@ export interface SpeakerEntry {
   role: string;
 }
 
+export interface EventAnnouncement {
+  id: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface CoreEvent {
   id: string;
   img: string;
@@ -25,7 +31,9 @@ export interface CoreEvent {
   spk: string;
   role: string;
   speakers?: SpeakerEntry[];
+  announcements?: EventAnnouncement[];
   xp: number;
+  coreTeamDomain?: string;
 }
 
 export interface EventDraft {
@@ -44,6 +52,7 @@ export interface EventDraft {
   role: string;
   speakers: SpeakerEntry[];
   xp: number;
+  coreTeamDomain?: string;
 }
 
 export interface BuilderItem {

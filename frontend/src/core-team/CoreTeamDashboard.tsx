@@ -56,8 +56,8 @@ export default function CoreTeamDashboard() {
   const [hydrated, setHydrated] = useState(false);
 
   const [events, setEvents] = useState<CoreEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [builders, setBuilders] = useState<BuilderItem[]>(BUILDERS);
-  const [evTab, setEvTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [compact, setCompact] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -345,21 +345,19 @@ export default function CoreTeamDashboard() {
       root.setAttribute("data-theme", "dark");
     }
 
-    const storedEvents = loadStoredEvents();
     const initialRoute = routeFromHash();
     curRef.current = initialRoute;
     document.title = `${ROUTES[initialRoute]} · GDG Core`;
 
     queueMicrotask(() => {
       setTheme(resolvedTheme);
-      setEvents(storedEvents);
       setCur(initialRoute);
       setHydrated(true);
     });
 
     return () => {
       root.classList.remove("pre", "sb-collapsed", "fade");
-      document.body.classList.remove("sb-collapsed", "lock");
+      document.body.classList.remove("sb-collapsed", "lock", "wiz-open");
     };
   }, []);
 
@@ -380,6 +378,10 @@ export default function CoreTeamDashboard() {
         if (u.role === "ADMIN") {
           router.replace("/admin");
           return;
+        }
+        if (u.coreTeamStatus === "APPROVED") {
+          const cached = loadStoredEvents(u.coreTeamDomain || "Web Development");
+          if (cached.length) setEvents(cached);
         }
         setUser(u);
       })
@@ -411,6 +413,8 @@ export default function CoreTeamDashboard() {
   useEffect(() => {
     if (!user || user.coreTeamStatus !== "APPROVED") return;
     let cancelled = false;
+    const teamDomain = user.coreTeamDomain || "Web Development";
+
     fetchLeaderboard("all")
       .then((res) => {
         if (cancelled || !res?.entries?.length) return;
@@ -430,12 +434,18 @@ export default function CoreTeamDashboard() {
     fetchEvents()
       .then((res) => {
         if (cancelled || !res?.events) return;
-        const synced = res.events.map(apiEventToCoreEvent);
+        const synced = res.events
+          .map(apiEventToCoreEvent)
+          .filter(
+            (ev) =>
+              ev.coreTeamDomain &&
+              ev.coreTeamDomain.trim().toLowerCase() === teamDomain.trim().toLowerCase()
+          );
         setEvents(synced);
-        saveStoredEvents(synced);
+        saveStoredEvents(synced, undefined, teamDomain);
       })
       .catch(() => {
-        // keep cached events if backend unavailable
+        // keep domain cached events if backend unavailable
       });
 
     return () => {
@@ -446,7 +456,13 @@ export default function CoreTeamDashboard() {
   const go = useCallback(
     (name: CoreRoute) => {
       const target: CoreRoute = ROUTES[name] ? name : "overview";
+      if (target !== "events") {
+        setSelectedEventId(null);
+      }
       if (target === curRef.current) {
+        if (target === "events") {
+          setSelectedEventId(null);
+        }
         closeDrawer();
         return;
       }
@@ -675,6 +691,18 @@ export default function CoreTeamDashboard() {
     }
   };
 
+  const openEventManage = useCallback(
+    (ev: CoreEvent) => {
+      setSelectedEventId(ev.id);
+      if (curRef.current !== "events") {
+        go("events");
+      } else {
+        window.scrollTo(0, 0);
+      }
+    },
+    [go]
+  );
+
   // Approval gate when signed in as unapproved Core Team member
   if (user && user.coreTeamStatus !== "APPROVED") {
     const isRejected = user.coreTeamStatus === "REJECTED";
@@ -736,16 +764,14 @@ export default function CoreTeamDashboard() {
 
   const sortedEvents = sortCoreEvents(events);
   const upcomingEvents = sortedEvents.filter((ev) => eventStatus(ev) === "Upcoming");
-  const filteredEvents = sortedEvents.filter(
-    (ev) =>
-      evTab === "all" ||
-      (evTab === "up"
-        ? eventStatus(ev) === "Upcoming"
-        : eventStatus(ev) === "Past")
+  const pastEvents = sortedEvents.filter((ev) => eventStatus(ev) === "Past");
+  const upcomingXpTotal = upcomingEvents.reduce(
+    (acc, ev) => acc + (Number(ev.xp) || 0),
+    0
   );
-  const upcomingXpTotal = events
-    .filter((ev) => eventStatus(ev) === "Upcoming")
-    .reduce((acc, ev) => acc + (Number(ev.xp) || 0), 0);
+  const selectedEvent = selectedEventId
+    ? events.find((ev) => ev.id === selectedEventId) ?? null
+    : null;
 
   return (
     <>
@@ -800,24 +826,29 @@ export default function CoreTeamDashboard() {
             allEvents={events}
             onNavigate={go}
             onNewEvent={handleOpenWizard}
+            onViewEvent={openEventManage}
           />
 
           <EventsSection
             active={cur === "events"}
-            evTab={evTab}
-            onTabChange={setEvTab}
-            filteredEvents={filteredEvents}
+            domainName={domainName}
+            upcomingEvents={upcomingEvents}
+            pastEvents={pastEvents}
             allEvents={events}
-            upcomingCount={upcomingEvents.length}
             upcomingXpTotal={upcomingXpTotal}
+            selectedEvent={selectedEvent}
+            onBackToList={() => {
+              setSelectedEventId(null);
+              window.scrollTo(0, 0);
+            }}
+            onEventUpdated={(updated) => {
+              const next = events.map((x) => (x.id === updated.id ? updated : x));
+              setEvents(next);
+              saveStoredEvents(next, undefined, domainName);
+            }}
+            onToast={toast}
             onNewEvent={handleOpenWizard}
-            onViewEvent={(ev) =>
-              setModal({
-                kind: "eventDetail",
-                event: ev,
-                gradIndex: Math.max(0, events.indexOf(ev)),
-              })
-            }
+            onViewEvent={openEventManage}
             onDeleteEvent={(ev) =>
               setModal({
                 kind: "confirm",
@@ -845,7 +876,10 @@ export default function CoreTeamDashboard() {
                   }
                   const next = events.filter((x) => x.id !== ev.id);
                   setEvents(next);
-                  saveStoredEvents(next);
+                  if (selectedEventId === ev.id) {
+                    setSelectedEventId(null);
+                  }
+                  saveStoredEvents(next, undefined, domainName);
                   toast("Event deleted");
                 },
               })
@@ -890,8 +924,10 @@ export default function CoreTeamDashboard() {
             const synced = apiEventToCoreEvent(created);
             const next = [synced, ...events.filter((x) => x.id !== synced.id)];
             setEvents(next);
-            saveStoredEvents(next, () =>
-              toast("Published! Image was too large for local cache")
+            saveStoredEvents(
+              next,
+              () => toast("Published! Image was too large for local cache"),
+              domainName
             );
             return true;
           } catch (err) {

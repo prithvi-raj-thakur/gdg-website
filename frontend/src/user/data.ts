@@ -13,11 +13,8 @@ export const DEF_USER_STATE: UserState = {
 
 export const EV_TITLES: Record<string, string> = {
   up: "Upcoming Events",
+  my: "My Events",
   past: "Past Events",
-  hackathon: "Hackathons",
-  seminar: "Seminars",
-  workshop: "Workshops",
-  challenges: "Challenges",
 };
 
 export const CATN: Record<"event" | "skill" | "special", string> = {

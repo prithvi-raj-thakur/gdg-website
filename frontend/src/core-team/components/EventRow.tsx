@@ -18,7 +18,19 @@ export function EventRow({ ev, index, withMenu = false, onView, onDelete }: Even
   const st = eventStatus(ev);
 
   return (
-    <div className="ev-row" data-id={ev.id}>
+    <div
+      className="ev-row clickable"
+      data-id={ev.id}
+      role={onView ? "button" : undefined}
+      tabIndex={onView ? 0 : undefined}
+      onClick={() => onView?.(ev)}
+      onKeyDown={(e) => {
+        if (onView && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onView(ev);
+        }
+      }}
+    >
       <span className="ethumb" style={gradVars(index)}>
         {ev.img && !imgFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -53,7 +65,10 @@ export function EventRow({ ev, index, withMenu = false, onView, onDelete }: Even
             data-a="evView"
             data-id={ev.id}
             aria-label="View details"
-            onClick={() => onView?.(ev)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onView?.(ev);
+            }}
           >
             <Icon name="eye" />
           </button>
@@ -63,7 +78,10 @@ export function EventRow({ ev, index, withMenu = false, onView, onDelete }: Even
             data-a="evDel"
             data-id={ev.id}
             aria-label="Delete"
-            onClick={() => onDelete?.(ev)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete?.(ev);
+            }}
           >
             <Icon name="trash" />
           </button>

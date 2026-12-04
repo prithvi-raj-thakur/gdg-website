@@ -134,95 +134,89 @@ function CreateEventWizardInner({
       draft.role
   );
 
-  // Initial entrance animation matching core-team.html lines 4446-4462
+  // Initial entrance animation without locking document scroll
   useLayoutEffect(() => {
     const wiz = wizRef.current;
     if (!wiz) return;
-    document.body.classList.add("lock");
+    document.body.classList.remove("lock");
+    document.body.classList.add("wiz-open");
+    window.scrollTo(0, 0);
     wiz.focus({ preventScroll: true });
 
     const anim = isAnim();
     if (anim) {
-      const x = clickOrigin?.x ?? window.innerWidth / 2;
-      const y = clickOrigin?.y ?? window.innerHeight / 2;
-      const rad =
-        Math.hypot(
-          Math.max(x, window.innerWidth - x),
-          Math.max(y, window.innerHeight - y)
-        ) + 20;
-
       const ctx = gsap.context(() => {
         const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
         tl.fromTo(
           wiz,
-          { clipPath: `circle(0px at ${x}px ${y}px)` },
+          { opacity: 0 },
           {
-            clipPath: `circle(${rad}px at ${x}px ${y}px)`,
-            duration: 0.95,
-            ease: "power3.inOut",
-            clearProps: "clipPath",
+            opacity: 1,
+            duration: 0.35,
+            ease: "power2.out",
+            clearProps: "opacity",
           },
           0
         )
           .from(
             ".wz-top > *",
-            { y: -20, opacity: 0, duration: 0.9, stagger: 0.07, clearProps: "transform,opacity" },
-            0.45
+            { y: -20, opacity: 0, duration: 0.7, stagger: 0.06, clearProps: "transform,opacity" },
+            0.08
           )
           .from(
             ".stp",
-            { x: -26, opacity: 0, duration: 0.9, stagger: 0.08, clearProps: "transform,opacity" },
-            0.5
+            { x: -24, opacity: 0, duration: 0.7, stagger: 0.06, clearProps: "transform,opacity" },
+            0.12
           )
-          .from(".wz-steps h6", { opacity: 0, duration: 0.8 }, 0.5)
+          .from(".wz-steps h6", { opacity: 0, duration: 0.6 }, 0.12)
           .from(
             ".wz-card",
-            { y: 36, opacity: 0, scale: 0.985, duration: 1.1, clearProps: "transform,opacity" },
-            0.5
+            { y: 28, opacity: 0, scale: 0.99, duration: 0.85, clearProps: "transform,opacity" },
+            0.12
           )
           .from(
             ".pane.on .eyebrow, .pane.on h3, .pane.on .lead",
-            { y: 18, opacity: 0, duration: 0.9, stagger: 0.08, clearProps: "transform,opacity" },
-            0.75
+            { y: 16, opacity: 0, duration: 0.7, stagger: 0.06, clearProps: "transform,opacity" },
+            0.22
           )
           .from(
             ".pane.on .fld",
-            { y: 24, opacity: 0, duration: 0.9, stagger: 0.08, clearProps: "transform,opacity" },
-            0.9
+            { y: 18, opacity: 0, duration: 0.7, stagger: 0.06, clearProps: "transform,opacity" },
+            0.28
           )
           .from(
             ".wz-foot > *",
-            { y: 16, opacity: 0, duration: 0.8, stagger: 0.06, clearProps: "transform,opacity" },
-            1
+            { y: 12, opacity: 0, duration: 0.6, stagger: 0.05, clearProps: "transform,opacity" },
+            0.35
           )
           .from(
             ".wz-side > *",
-            { x: 36, opacity: 0, duration: 1, stagger: 0.1, clearProps: "transform,opacity" },
-            0.6
+            { x: 28, opacity: 0, duration: 0.75, stagger: 0.08, clearProps: "transform,opacity" },
+            0.18
           )
           .from(
             "#segs i",
-            { scaleY: 0, duration: 0.6, stagger: 0.02, clearProps: "transform" },
-            0.9
+            { scaleY: 0, duration: 0.5, stagger: 0.02, clearProps: "transform" },
+            0.35
           );
 
         if (barRef.current) {
           gsap.fromTo(
             barRef.current,
             { scaleX: 0 },
-            { scaleX: 0.2, duration: 1, ease: "power3.out", delay: 0.6 }
+            { scaleX: 0.2, duration: 0.8, ease: "power3.out", delay: 0.2 }
           );
         }
       }, wizRef);
 
       return () => {
         ctx.revert();
-        document.body.classList.remove("lock");
+        document.body.classList.remove("wiz-open", "lock");
       };
     }
 
     return () => {
-      document.body.classList.remove("lock");
+      document.body.classList.remove("wiz-open", "lock");
     };
   }, [resetSeq, clickOrigin]);
 
@@ -341,8 +335,9 @@ function CreateEventWizardInner({
       setClosing(true);
       const wiz = wizRef.current;
       const fin = () => {
-        document.body.classList.remove("lock");
+        document.body.classList.remove("wiz-open", "lock");
         onCloseComplete(goToEvents);
+        window.scrollTo(0, 0);
       };
 
       if (!wiz || !isAnim()) {
@@ -500,6 +495,7 @@ function CreateEventWizardInner({
         setMaxStep((m) => Math.max(m, dest));
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
         if (wizRef.current) wizRef.current.scrollTop = 0;
+        window.scrollTo(0, 0);
 
         requestAnimationFrame(() => {
           const inPane = wizRef.current?.querySelector(`.pane[data-pane="${dest}"]`) as HTMLElement | null;
