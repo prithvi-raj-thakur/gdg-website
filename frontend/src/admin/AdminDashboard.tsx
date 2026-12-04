@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./admin.css";
+import { GdgLoader } from "@/components/GdgLoader";
 import {
   approveCoreTeamRequest,
   deleteCoreTeamMember,
@@ -90,7 +91,9 @@ function routeFromHash(): AdminRoute {
 export default function AdminDashboard() {
   const [state, setState] = useState<AdminState>(DEF);
   const [hydrated, setHydrated] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [authReady, setAuthReady] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cur, setCur] = useState<AdminRoute>("overview");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -167,16 +170,14 @@ export default function AdminDashboard() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.add("pre");
-    let resolvedTheme: "light" | "dark" = "light";
+    let resolvedTheme: "light" | "dark" = "dark";
     try {
-      let t = localStorage.getItem("gdg-theme") as "light" | "dark" | null;
-      if (!t) {
-        t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      }
+      const stored = localStorage.getItem("gdg-theme");
+      const t: "light" | "dark" = stored === "light" ? "light" : "dark";
       resolvedTheme = t;
       root.setAttribute("data-theme", t);
     } catch {
-      root.setAttribute("data-theme", "light");
+      root.setAttribute("data-theme", "dark");
     }
 
     const loaded = loadState();
@@ -214,9 +215,11 @@ export default function AdminDashboard() {
           return;
         }
         setCurrentUser(user);
+        setAuthReady(true);
       })
       .catch(() => {
         // ignore transient network failure
+        if (!cancelled) setAuthReady(true);
       });
     return () => {
       cancelled = true;
@@ -288,6 +291,7 @@ export default function AdminDashboard() {
   );
 
   const handleAdminLogout = useCallback(async () => {
+    setSigningOut(true);
     try {
       await logoutUser();
     } catch {
@@ -709,7 +713,8 @@ export default function AdminDashboard() {
 
   // One-time GSAP chrome boot & global pointer interactions
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !authReady || bootedRef.current) return;
+    bootedRef.current = true;
     const root = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -753,9 +758,6 @@ export default function AdminDashboard() {
 
     runViewEntrance(curRef.current, true);
     root.classList.remove("pre");
-    gsap.delayedCall(1.4, () => {
-      bootedRef.current = true;
-    });
 
     if (!reduce) {
       gsap.to("#dpulse", { scale: 2.8, opacity: 0, duration: 2, ease: "power2.out", repeat: -1, repeatDelay: 0.6, delay: 2.5 });
@@ -917,7 +919,7 @@ export default function AdminDashboard() {
       if (viewKillRef.current) viewKillRef.current();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated]);
+  }, [hydrated, authReady]);
 
   // Menu helper builders
   const openPickMenu = (
@@ -1452,6 +1454,18 @@ export default function AdminDashboard() {
 
   const pendingRewardsCount = state.reds.filter((r) => r.st === "pending").length;
   const upcomingRegsCount = REGS.filter((r) => r[3] === "Registered").length;
+
+  if (!hydrated || !authReady || signingOut) {
+    return (
+      <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
+        <GdgLoader
+          size="lg"
+          label={signingOut ? "Signing out..." : "Loading Admin Console..."}
+          minHeight="100vh"
+        />
+      </div>
+    );
+  }
 
   return (
     <>

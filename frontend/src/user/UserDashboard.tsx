@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./user.css";
+import { GdgLoader } from "@/components/GdgLoader";
 import {
   DEF_USER_STATE,
   ROUTES,
@@ -141,7 +142,9 @@ function eventIdFromHash(): string | null {
 export default function UserDashboard() {
   const [state, setState] = useState<UserState>(DEF_USER_STATE);
   const [hydrated, setHydrated] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [authReady, setAuthReady] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cur, setCur] = useState<UserRoute>("dashboard");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -197,16 +200,14 @@ export default function UserDashboard() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.add("pre");
-    let resolvedTheme: "light" | "dark" = "light";
+    let resolvedTheme: "light" | "dark" = "dark";
     try {
-      let t = localStorage.getItem("gdg-theme") as "light" | "dark" | null;
-      if (!t) {
-        t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      }
+      const stored = localStorage.getItem("gdg-theme");
+      const t: "light" | "dark" = stored === "light" ? "light" : "dark";
       resolvedTheme = t;
       root.setAttribute("data-theme", t);
     } catch {
-      root.setAttribute("data-theme", "light");
+      root.setAttribute("data-theme", "dark");
     }
 
     const loaded = loadState();
@@ -266,9 +267,11 @@ export default function UserDashboard() {
           setEventsLoading(true);
         }
         setCurrentUser(user);
+        setAuthReady(true);
       })
       .catch(() => {
         // Backend may not be running in local UI preview; keep non-blocking
+        if (!cancelled) setAuthReady(true);
       });
 
     // Fetch events & achievements immediately in parallel with user auth check
@@ -843,7 +846,8 @@ export default function UserDashboard() {
 
   // Boot animations & global listeners
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !authReady || bootedRef.current) return;
+    bootedRef.current = true;
     const root = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -888,9 +892,6 @@ export default function UserDashboard() {
 
     runViewEntrance(curRef.current, true);
     root.classList.remove("pre");
-    gsap.delayedCall(1.4, () => {
-      bootedRef.current = true;
-    });
 
     // Ambient pulses & sweep
     if (!reduce) {
@@ -1143,7 +1144,7 @@ export default function UserDashboard() {
       if (viewKillRef.current) viewKillRef.current();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated]);
+  }, [hydrated, authReady]);
 
   // Theme change with View Transition
   const handleThemeChange = (nextTheme: "light" | "dark", btn: HTMLButtonElement) => {
@@ -1205,6 +1206,18 @@ export default function UserDashboard() {
   const upcomingCount = eventsData?.upcomingCount ?? 0;
   const realXp = currentUser?.totalXp ?? achievementsData?.totalXp ?? 0;
 
+  if (!hydrated || !authReady || signingOut) {
+    return (
+      <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
+        <GdgLoader
+          size="lg"
+          label={signingOut ? "Signing out..." : "Loading Student Dashboard..."}
+          minHeight="100vh"
+        />
+      </div>
+    );
+  }
+
   return (
     <>
       <SvgSymbols />
@@ -1226,13 +1239,18 @@ export default function UserDashboard() {
           }}
           onCloseDrawer={closeDrawer}
           onLogout={async () => {
+            setSigningOut(true);
             clearCachedEvents();
             try {
               await logoutUser();
             } catch {
               // ignore network errors on logout
             }
-            router.push("/");
+            document.documentElement.classList.remove("pre");
+            document.documentElement.removeAttribute("data-theme");
+            // Full document navigation resets dashboard CSS and re-initializes landing /gdg.js animations
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/");
           }}
         />
 
@@ -1267,13 +1285,18 @@ export default function UserDashboard() {
               setEditProfileSignal((n) => n + 1);
             }}
             onLogout={async () => {
+              setSigningOut(true);
               clearCachedEvents();
               try {
                 await logoutUser();
               } catch {
                 // ignore network errors on logout
               }
-              router.push("/");
+              document.documentElement.classList.remove("pre");
+              document.documentElement.removeAttribute("data-theme");
+              // Full document navigation resets dashboard CSS and re-initializes landing /gdg.js animations
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/");
             }}
           />
 

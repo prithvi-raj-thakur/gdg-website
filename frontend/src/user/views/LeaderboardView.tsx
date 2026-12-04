@@ -28,6 +28,7 @@ import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
 import { SplitWords } from "../components/SplitHeading";
 import { UserAvatar } from "../components/UserAvatar";
+import { GdgLoader } from "@/components/GdgLoader";
 
 interface LeaderboardViewProps {
   active: boolean;
@@ -269,7 +270,7 @@ export function LeaderboardView({
           </div>
 
           {loading && !entries.length ? (
-            <div className="empty">Loading rankings...</div>
+            <GdgLoader label="Loading rankings..." minHeight={220} />
           ) : entries.length ? (
             <div className="lb-podium" id="podium">
               {renderPodiumCard(top[1], 2)}

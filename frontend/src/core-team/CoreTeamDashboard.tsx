@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import "./core-team.css";
+import { GdgLoader } from "@/components/GdgLoader";
 import { CreateEventWizard } from "./components/CreateEventWizard";
 import { ModalDialog } from "./components/ModalDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -54,6 +55,8 @@ export default function CoreTeamDashboard() {
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [cur, setCur] = useState<CoreRoute>("overview");
   const [hydrated, setHydrated] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const [events, setEvents] = useState<CoreEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -337,8 +340,8 @@ export default function CoreTeamDashboard() {
     root.classList.add("pre");
     let resolvedTheme: "light" | "dark" = "dark";
     try {
-      let t = localStorage.getItem("gdg-theme") as "light" | "dark" | null;
-      if (!t) t = "dark";
+      const stored = localStorage.getItem("gdg-theme");
+      const t: "light" | "dark" = stored === "light" ? "light" : "dark";
       resolvedTheme = t;
       root.setAttribute("data-theme", t);
     } catch {
@@ -384,9 +387,11 @@ export default function CoreTeamDashboard() {
           if (cached.length) setEvents(cached);
         }
         setUser(u);
+        setAuthReady(true);
       })
       .catch(() => {
         // Backend offline or local preview: continue with core-team.html defaults
+        if (!cancelled) setAuthReady(true);
       });
 
     return () => {
@@ -504,7 +509,7 @@ export default function CoreTeamDashboard() {
 
   // Boot GSAP chrome & global listeners once hydrated
   useEffect(() => {
-    if (!hydrated || bootedRef.current) return;
+    if (!hydrated || !authReady || bootedRef.current) return;
     bootedRef.current = true;
 
     const root = document.documentElement;
@@ -610,7 +615,7 @@ export default function CoreTeamDashboard() {
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("pointercancel", onPointerUp);
     };
-  }, [hydrated, syncDrawer, applyCollapsed, playView, nudgeSidebarInd, go]);
+  }, [hydrated, authReady, syncDrawer, applyCollapsed, playView, nudgeSidebarInd, go]);
 
   const handleThemeChange = (nextTheme: "light" | "dark", btn: HTMLButtonElement) => {
     if (nextTheme === theme) return;
@@ -665,6 +670,7 @@ export default function CoreTeamDashboard() {
 
   const handleLogout = async () => {
     if (user) {
+      setSigningOut(true);
       try {
         await logoutUser();
       } catch {}
@@ -702,6 +708,18 @@ export default function CoreTeamDashboard() {
     },
     [go]
   );
+
+  if (!hydrated || !authReady || signingOut) {
+    return (
+      <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
+        <GdgLoader
+          size="lg"
+          label={signingOut ? "Signing out..." : "Loading Core Team Workspace..."}
+          minHeight="100vh"
+        />
+      </div>
+    );
+  }
 
   // Approval gate when signed in as unapproved Core Team member
   if (user && user.coreTeamStatus !== "APPROVED") {
