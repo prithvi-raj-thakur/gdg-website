@@ -17,6 +17,7 @@ import { LevelDial } from "../components/LevelDial";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon, SwagArt } from "../components/SvgSymbols";
 import { UserAvatar } from "../components/UserAvatar";
+import { TechIcon } from "../components/TechIcon";
 
 interface DashboardViewProps {
   active: boolean;
@@ -525,14 +526,17 @@ export function DashboardView({
             </div>
           </div>
           {user?.techStack?.trim() && (
-            <div className="tags">
+            <div className="tags ts-profile-tags">
               {user.techStack
                 .split(",")
                 .map((t) => t.trim())
                 .filter(Boolean)
                 .slice(0, 5)
                 .map((t) => (
-                  <span key={t}>{t}</span>
+                  <span key={t} className="ts-profile-tag ts-pill-btn">
+                    <TechIcon name={t} size={13} />
+                    <span className="ts-tag-label">{t}</span>
+                  </span>
                 ))}
             </div>
           )}

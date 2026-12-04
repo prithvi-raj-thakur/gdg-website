@@ -806,6 +806,8 @@ export default function CoreTeamDashboard() {
           <Topbar
             theme={theme}
             initialChar={topbarInitial}
+            fullName={fullName}
+            email={user?.email || domainName}
             searchQuery={searchQuery}
             searchInputRef={searchInputRef}
             onSearchChange={setSearchQuery}
@@ -814,6 +816,7 @@ export default function CoreTeamDashboard() {
             onThemeChange={handleThemeChange}
             onBellClick={() => toast("You're all caught up")}
             onNavigate={go}
+            onLogout={() => void handleLogout()}
           />
 
           <OverviewSection

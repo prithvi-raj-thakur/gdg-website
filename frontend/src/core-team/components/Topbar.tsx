@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { ProfileMenuDropdown } from "@/components/ProfileMenuDropdown";
 import type { CoreRoute } from "../types";
 import { Icon } from "./SvgSymbols";
 
 interface TopbarProps {
   theme: "light" | "dark";
   initialChar: string;
+  fullName?: string;
+  email?: string;
   searchQuery: string;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   onSearchChange: (val: string) => void;
@@ -16,11 +19,14 @@ interface TopbarProps {
   onThemeChange: (theme: "light" | "dark", btn: HTMLButtonElement) => void;
   onBellClick: () => void;
   onNavigate: (route: CoreRoute) => void;
+  onLogout: () => void;
 }
 
 export function Topbar({
   theme,
   initialChar,
+  fullName,
+  email,
   searchQuery,
   searchInputRef,
   onSearchChange,
@@ -29,10 +35,14 @@ export function Topbar({
   onThemeChange,
   onBellClick,
   onNavigate,
+  onLogout,
 }: TopbarProps) {
   const thumbRef = useRef<HTMLSpanElement>(null);
   const lightBtnRef = useRef<HTMLButtonElement>(null);
+  const meBtnRef = useRef<HTMLButtonElement>(null);
   const firstPlaceRef = useRef(true);
+  const [menuMounted, setMenuMounted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useLayoutEffect(() => {
     const thumb = thumbRef.current;
@@ -117,16 +127,41 @@ export function Topbar({
           <span className="dot" />
         </button>
 
-        <button
-          type="button"
-          className="me"
-          data-go="profile"
-          aria-label="Account"
-          onClick={() => onNavigate("profile")}
-        >
-          <span className="av md">{initialChar}</span>
-          <Icon name="down" />
-        </button>
+        <div className="lg-me-wrap">
+          <button
+            ref={meBtnRef}
+            type="button"
+            className="me"
+            aria-label="Account"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              if (menuOpen) {
+                setMenuOpen(false);
+              } else {
+                setMenuMounted(true);
+                setMenuOpen(true);
+              }
+            }}
+          >
+            <span className="av md">{initialChar}</span>
+            <Icon name="down" />
+          </button>
+
+          <ProfileMenuDropdown
+            open={menuOpen}
+            mounted={menuMounted}
+            displayName={fullName || "Core Team Lead"}
+            subtitle={email || "Core Team"}
+            avatar={<span className="av md">{initialChar}</span>}
+            anchorRef={meBtnRef}
+            onRequestClose={() => setMenuOpen(false)}
+            onFinishClose={() => setMenuMounted(false)}
+            onViewProfile={() => onNavigate("profile")}
+            onEditProfile={() => onNavigate("profile")}
+            onLogout={onLogout}
+          />
+        </div>
       </div>
     </header>
   );

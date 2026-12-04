@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { resendVerificationEmail, verifyParticipantEmail } from "@/lib/auth";
+import BorderGlow from "@/components/BorderGlow";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -74,15 +75,23 @@ function VerifyEmailContent() {
         fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
-      <div
+      <BorderGlow
+        theme="light"
+        backgroundColor="#ffffff"
+        borderColor="#e6e5f5"
+        borderRadius={24}
+        glowRadius={36}
+        glowIntensity={0.85}
+        fillOpacity={0.28}
+        edgeSensitivity={22}
+        animated
+        boxShadow="0 20px 50px rgba(16, 15, 38, 0.08)"
         style={{
           width: "100%",
           maxWidth: "460px",
-          background: "#ffffff",
-          borderRadius: "24px",
+        }}
+        contentStyle={{
           padding: "36px 32px",
-          border: "1px solid #e6e5f5",
-          boxShadow: "0 20px 50px rgba(16, 15, 38, 0.08)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "20px" }}>
@@ -161,21 +170,35 @@ function VerifyEmailContent() {
               <label htmlFor="resend-email" style={{ fontSize: "12.5px", fontWeight: 600 }}>
                 Need a fresh verification link?
               </label>
-              <input
-                id="resend-email"
-                type="email"
-                required
-                placeholder="Enter your registered email"
-                value={resendEmail}
-                onChange={(e) => setResendEmail(e.target.value)}
-                style={{
-                  padding: "11px 14px",
-                  borderRadius: "12px",
-                  border: "1.5px solid #d4d3ee",
-                  fontSize: "14px",
-                  outline: "none",
-                }}
-              />
+              <BorderGlow
+                theme="light"
+                backgroundColor="#f8f8fc"
+                borderColor="#d4d3ee"
+                borderRadius={12}
+                glowRadius={22}
+                glowIntensity={0.75}
+                fillOpacity={0.26}
+                edgeSensitivity={8}
+                coneSpread={34}
+              >
+                <input
+                  id="resend-email"
+                  type="email"
+                  required
+                  placeholder="Enter your registered email"
+                  value={resendEmail}
+                  onChange={(e) => setResendEmail(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "11px 14px",
+                    borderRadius: "12px",
+                    border: "none",
+                    background: "transparent",
+                    fontSize: "14px",
+                    outline: "none",
+                  }}
+                />
+              </BorderGlow>
               <button
                 type="submit"
                 disabled={resending}
@@ -212,7 +235,7 @@ function VerifyEmailContent() {
             </Link>
           </div>
         )}
-      </div>
+      </BorderGlow>
     </div>
   );
 }

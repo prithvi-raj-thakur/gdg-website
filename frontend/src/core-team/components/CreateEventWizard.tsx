@@ -2,6 +2,9 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { LiquidDatePicker } from "@/components/LiquidDatePicker";
+import { LiquidTimePicker } from "@/components/LiquidTimePicker";
+import { LiquidSelect } from "@/components/LiquidSelect";
 import {
   PRESETS,
   SUGS,
@@ -25,6 +28,23 @@ import {
   xpRarity,
 } from "../utils";
 import { Icon, LogoMini } from "./SvgSymbols";
+import BorderGlow from "@/components/BorderGlow";
+
+function wizFieldGlow(hasErr?: boolean) {
+  return {
+    backgroundColor: "var(--surface-2)",
+    borderColor: hasErr ? "var(--red)" : "var(--line-2)",
+    glowColor: hasErr ? "4 84 62" : undefined,
+    colors: hasErr ? ["#ea4335", "#f28b82", "#fbbc04"] : undefined,
+    borderRadius: 13,
+    glowRadius: 22,
+    glowIntensity: 0.78,
+    fillOpacity: 0.28,
+    edgeSensitivity: 8,
+    coneSpread: 34,
+    boxShadow: "none",
+  };
+}
 
 interface CreateEventWizardProps {
   open: boolean;
@@ -922,7 +942,26 @@ function CreateEventWizardInner({
         </div>
 
         <div className="wz-main">
-          <div className="wz-card">
+          <BorderGlow
+            className="wz-card wz-card-glow"
+            backgroundColor="var(--surface)"
+            borderColor="var(--line)"
+            boxShadow="var(--card-shadow)"
+            borderRadius={24}
+            glowRadius={36}
+            glowIntensity={0.82}
+            fillOpacity={0.28}
+            edgeSensitivity={24}
+            overflow="hidden"
+            style={{ flex: 1, minHeight: 0 }}
+            contentStyle={{
+              flex: 1,
+              minHeight: 0,
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
             <div className="wz-scroll" id="wzScroll" ref={scrollRef}>
               {/* Step 1: Basics */}
               <div className={`pane${step === 0 ? " on" : ""}`} data-pane="0">
@@ -942,62 +981,75 @@ function CreateEventWizardInner({
                     <label>
                       Cover image <small>optional · 16:9 works best</small>
                     </label>
-                    <label
-                      className={`drop2${draft.img ? " has" : ""}${dragOver ? " over" : ""}`}
-                      id="drop"
-                      onClick={(e) => {
-                        const target = e.target as HTMLElement;
-                        if (target.closest("#rmImg")) {
-                          e.preventDefault();
-                          setDraft((prev) => ({ ...prev, img: "" }));
-                          return;
-                        }
-                        e.preventDefault();
-                        fileInRef.current?.click();
-                      }}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOver(true);
-                      }}
-                      onDragEnter={(e) => {
-                        e.preventDefault();
-                        setDragOver(true);
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault();
-                        setDragOver(false);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragOver(false);
-                        handleImageFile(e.dataTransfer.files?.[0]);
-                      }}
+                    <BorderGlow
+                      className="wiz-drop-glow"
+                      backgroundColor="var(--surface-2)"
+                      borderColor={dragOver ? "var(--accent)" : "var(--line-2)"}
+                      borderRadius={18}
+                      glowRadius={26}
+                      glowIntensity={0.82}
+                      fillOpacity={0.3}
+                      edgeSensitivity={14}
+                      boxShadow="none"
+                      overflow="hidden"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        id="dropImg"
-                        src={dropBroken ? "" : draft.img || undefined}
-                        alt=""
-                        onError={() => setDropBroken(true)}
-                      />
-                      <span className="ph">
-                        <span className="tile t-ind">
-                          <Icon name="upload" />
+                      <label
+                        className={`drop2${draft.img ? " has" : ""}${dragOver ? " over" : ""}`}
+                        id="drop"
+                        onClick={(e) => {
+                          const target = e.target as HTMLElement;
+                          if (target.closest("#rmImg")) {
+                            e.preventDefault();
+                            setDraft((prev) => ({ ...prev, img: "" }));
+                            return;
+                          }
+                          e.preventDefault();
+                          fileInRef.current?.click();
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDragOver(true);
+                        }}
+                        onDragEnter={(e) => {
+                          e.preventDefault();
+                          setDragOver(true);
+                        }}
+                        onDragLeave={(e) => {
+                          e.preventDefault();
+                          setDragOver(false);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setDragOver(false);
+                          handleImageFile(e.dataTransfer.files?.[0]);
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          id="dropImg"
+                          src={dropBroken ? "" : draft.img || undefined}
+                          alt=""
+                          onError={() => setDropBroken(true)}
+                        />
+                        <span className="ph">
+                          <span className="tile t-ind">
+                            <Icon name="upload" />
+                          </span>
+                          <b>Drop an image or click to upload</b>
+                          <span>PNG, JPG or WEBP</span>
                         </span>
-                        <b>Drop an image or click to upload</b>
-                        <span>PNG, JPG or WEBP</span>
-                      </span>
-                      <span className="chg">
-                        <span>
-                          <Icon name="upload" />
-                          Change
+                        <span className="chg">
+                          <span>
+                            <Icon name="upload" />
+                            Change
+                          </span>
+                          <span id="rmImg">
+                            <Icon name="trash" />
+                            Remove
+                          </span>
                         </span>
-                        <span id="rmImg">
-                          <Icon name="trash" />
-                          Remove
-                        </span>
-                      </span>
-                    </label>
+                      </label>
+                    </BorderGlow>
 
                     <div className="presets" id="presets">
                       {PRESETS.map((u, i) => (
@@ -1029,21 +1081,23 @@ function CreateEventWizardInner({
                     <label>
                       Event name <small id="cName">{draft.name.length} / 70</small>
                     </label>
-                    <div className="inp">
-                      <Icon name="type" />
-                      <input
-                        data-k="name"
-                        maxLength={70}
-                        placeholder="e.g. Build with Gemini"
-                        autoComplete="off"
-                        value={draft.name}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, name: v }));
-                          if (v.trim()) clearErr("name");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.name))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <Icon name="type" />
+                        <input
+                          data-k="name"
+                          maxLength={70}
+                          placeholder="e.g. Build with Gemini"
+                          autoComplete="off"
+                          value={draft.name}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) => ({ ...prev, name: v }));
+                            if (v.trim()) clearErr("name");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg">Give your event a name (at least 3 characters).</span>
                   </div>
 
@@ -1081,19 +1135,21 @@ function CreateEventWizardInner({
                     <label>
                       Description <small id="cDesc">{nf(draft.desc.length)} / 10,000</small>
                     </label>
-                    <div className="inp">
-                      <textarea
-                        data-k="desc"
-                        maxLength={10000}
-                        placeholder="What will students learn, build or experience?"
-                        value={draft.desc}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, desc: v }));
-                          if (v.trim()) clearErr("desc");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.desc))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <textarea
+                          data-k="desc"
+                          maxLength={10000}
+                          placeholder="What will students learn, build or experience?"
+                          value={draft.desc}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) => ({ ...prev, desc: v }));
+                            if (v.trim()) clearErr("desc");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg">Add a short description (at least 10 characters).</span>
                   </div>
 
@@ -1101,21 +1157,23 @@ function CreateEventWizardInner({
                     <label>
                       Google Form link <small>optional</small>
                     </label>
-                    <div className="inp">
-                      <Icon name="link" />
-                      <input
-                        data-k="formUrl"
-                        type="url"
-                        placeholder="https://forms.gle/..."
-                        autoComplete="off"
-                        value={draft.googleFormUrl}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, googleFormUrl: v }));
-                          clearErr("formUrl");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.formUrl))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <Icon name="link" />
+                        <input
+                          data-k="formUrl"
+                          type="url"
+                          placeholder="https://forms.gle/..."
+                          autoComplete="off"
+                          value={draft.googleFormUrl}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) => ({ ...prev, googleFormUrl: v }));
+                            clearErr("formUrl");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg">Enter a valid http:// or https:// Google Form URL.</span>
                   </div>
                 </div>
@@ -1135,21 +1193,20 @@ function CreateEventWizardInner({
                 <div className="fgrid">
                   <div className={`fld half${errors.date ? " err" : ""}`} data-f="date">
                     <label>Date</label>
-                    <div className="inp">
-                      <Icon name="cal" />
-                      <input
-                        type="date"
-                        data-k="date"
-                        id="dateIn"
-                        min={todayIso()}
-                        value={draft.date}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, date: v }));
-                          if (v.trim()) clearErr("date");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.date))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <LiquidDatePicker
+                          id="dateIn"
+                          min={todayIso()}
+                          value={draft.date}
+                          placeholder="Select date"
+                          onChange={(v) => {
+                            setDraft((prev) => ({ ...prev, date: v }));
+                            if (v.trim()) clearErr("date");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg" id="dateMsg">
                       {dateErrMsg}
                     </span>
@@ -1157,38 +1214,38 @@ function CreateEventWizardInner({
 
                   <div className={`fld half${errors.time ? " err" : ""}`} data-f="time">
                     <label>Time</label>
-                    <div className="inp">
-                      <Icon name="clock" />
-                      <input
-                        type="time"
-                        data-k="time"
-                        value={draft.time}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, time: v }));
-                          if (v.trim()) clearErr("time");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.time))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <LiquidTimePicker
+                          value={draft.time}
+                          placeholder="Select time"
+                          onChange={(v) => {
+                            setDraft((prev) => ({ ...prev, time: v }));
+                            if (v.trim()) clearErr("time");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg">Choose a start time.</span>
                   </div>
 
                   <div className="fld half" data-f="dur">
                     <label>Duration</label>
-                    <div className="inp">
-                      <Icon name="clock" />
-                      <select
-                        data-k="dur"
-                        value={draft.dur}
-                        onChange={(e) => setDraft((prev) => ({ ...prev, dur: e.target.value }))}
-                      >
-                        <option>1 hour</option>
-                        <option>2 hours</option>
-                        <option>3 hours</option>
-                        <option>Half day</option>
-                        <option>Full day</option>
-                      </select>
-                    </div>
+                    <BorderGlow {...wizFieldGlow(false)} className="wiz-inp-glow">
+                      <div className="inp">
+                        <LiquidSelect
+                          value={draft.dur}
+                          options={[
+                            { value: "1 hour", label: "1 hour" },
+                            { value: "2 hours", label: "2 hours" },
+                            { value: "3 hours", label: "3 hours" },
+                            { value: "Half day", label: "Half day" },
+                            { value: "Full day", label: "Full day" },
+                          ]}
+                          onChange={(val) => setDraft((prev) => ({ ...prev, dur: val }))}
+                        />
+                      </div>
+                    </BorderGlow>
                   </div>
 
                   <div className="fld">
@@ -1239,27 +1296,29 @@ function CreateEventWizardInner({
                           ? "Venue & meeting link"
                           : "Venue"}
                     </label>
-                    <div className="inp">
-                      <Icon name={isOnline ? "link" : "pin"} id="venueIc" />
-                      <input
-                        data-k="venue"
-                        id="venueIn"
-                        placeholder={
-                          isOnline
-                            ? "e.g. https://meet.google.com/abc-defg-hij"
-                            : draft.mode === "Hybrid"
-                              ? "e.g. Seminar Hall + Google Meet link"
-                              : "e.g. Seminar Hall, Block B"
-                        }
-                        autoComplete="off"
-                        value={draft.venue}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setDraft((prev) => ({ ...prev, venue: v }));
-                          if (v.trim()) clearErr("venue");
-                        }}
-                      />
-                    </div>
+                    <BorderGlow {...wizFieldGlow(Boolean(errors.venue))} className="wiz-inp-glow">
+                      <div className="inp">
+                        <Icon name={isOnline ? "link" : "pin"} id="venueIc" />
+                        <input
+                          data-k="venue"
+                          id="venueIn"
+                          placeholder={
+                            isOnline
+                              ? "e.g. https://meet.google.com/abc-defg-hij"
+                              : draft.mode === "Hybrid"
+                                ? "e.g. Seminar Hall + Google Meet link"
+                                : "e.g. Seminar Hall, Block B"
+                          }
+                          autoComplete="off"
+                          value={draft.venue}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) => ({ ...prev, venue: v }));
+                            if (v.trim()) clearErr("venue");
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <span className="msg" id="venueMsg">
                       {isOnline ? "Add the meeting link." : "Tell people where to go."}
                     </span>
@@ -1282,25 +1341,31 @@ function CreateEventWizardInner({
 
                 <div className={`fld${errors.points ? " err" : ""}`} data-f="points" style={{ gap: 0 }}>
                   <div className="pt-add">
-                    <div className="inp">
-                      <Icon name="list" />
-                      <input
-                        ref={ptInputRef}
-                        id="ptIn"
-                        maxLength={90}
-                        placeholder="e.g. Hands-on live coding session"
-                        autoComplete="off"
-                        value={pointInput}
-                        onChange={(e) => setPointInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            addPoint(pointInput);
-                            setPointInput("");
-                          }
-                        }}
-                      />
-                    </div>
+                    <BorderGlow
+                      {...wizFieldGlow(Boolean(errors.points))}
+                      className="wiz-inp-glow"
+                      style={{ flex: 1, minWidth: 0 }}
+                    >
+                      <div className="inp">
+                        <Icon name="list" />
+                        <input
+                          ref={ptInputRef}
+                          id="ptIn"
+                          maxLength={90}
+                          placeholder="e.g. Hands-on live coding session"
+                          autoComplete="off"
+                          value={pointInput}
+                          onChange={(e) => setPointInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addPoint(pointInput);
+                              setPointInput("");
+                            }
+                          }}
+                        />
+                      </div>
+                    </BorderGlow>
                     <button
                       type="button"
                       className="btn"
@@ -1415,56 +1480,60 @@ function CreateEventWizardInner({
                               </button>
                             )}
                           </label>
-                          <div className="inp">
-                            <Icon name="mic" />
-                            <input
-                              data-k={idx === 0 ? "spk" : undefined}
-                              placeholder="e.g. Aarav Mehta"
-                              autoComplete="off"
-                              value={sp.name}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setDraft((prev) => {
-                                  const nextSpeakers = prev.speakers.map((item, i) =>
-                                    i === idx ? { ...item, name: v } : item
-                                  );
-                                  return {
-                                    ...prev,
-                                    speakers: nextSpeakers,
-                                    spk: nextSpeakers.map((x) => x.name.trim()).filter(Boolean).join(", "),
-                                  };
-                                });
-                              }}
-                            />
-                          </div>
+                          <BorderGlow {...wizFieldGlow(false)} className="wiz-inp-glow">
+                            <div className="inp">
+                              <Icon name="mic" />
+                              <input
+                                data-k={idx === 0 ? "spk" : undefined}
+                                placeholder="e.g. Aarav Mehta"
+                                autoComplete="off"
+                                value={sp.name}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setDraft((prev) => {
+                                    const nextSpeakers = prev.speakers.map((item, i) =>
+                                      i === idx ? { ...item, name: v } : item
+                                    );
+                                    return {
+                                      ...prev,
+                                      speakers: nextSpeakers,
+                                      spk: nextSpeakers.map((x) => x.name.trim()).filter(Boolean).join(", "),
+                                    };
+                                  });
+                                }}
+                              />
+                            </div>
+                          </BorderGlow>
                         </div>
 
                         <div className="fld" style={{ gridColumn: "span 1" }}>
                           <label>
                             Designation / organisation <small>optional</small>
                           </label>
-                          <div className="inp">
-                            <Icon name="user" />
-                            <input
-                              data-k={idx === 0 ? "role" : undefined}
-                              placeholder="e.g. Google Developer Expert"
-                              autoComplete="off"
-                              value={sp.role}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setDraft((prev) => {
-                                  const nextSpeakers = prev.speakers.map((item, i) =>
-                                    i === idx ? { ...item, role: v } : item
-                                  );
-                                  return {
-                                    ...prev,
-                                    speakers: nextSpeakers,
-                                    role: nextSpeakers.map((x) => x.role.trim()).filter(Boolean).join(", "),
-                                  };
-                                });
-                              }}
-                            />
-                          </div>
+                          <BorderGlow {...wizFieldGlow(false)} className="wiz-inp-glow">
+                            <div className="inp">
+                              <Icon name="user" />
+                              <input
+                                data-k={idx === 0 ? "role" : undefined}
+                                placeholder="e.g. Google Developer Expert"
+                                autoComplete="off"
+                                value={sp.role}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setDraft((prev) => {
+                                    const nextSpeakers = prev.speakers.map((item, i) =>
+                                      i === idx ? { ...item, role: v } : item
+                                    );
+                                    return {
+                                      ...prev,
+                                      speakers: nextSpeakers,
+                                      role: nextSpeakers.map((x) => x.role.trim()).filter(Boolean).join(", "),
+                                    };
+                                  });
+                                }}
+                              />
+                            </div>
+                          </BorderGlow>
                         </div>
                       </div>
                     </div>
@@ -1491,6 +1560,18 @@ function CreateEventWizardInner({
                   </div>
                 </div>
 
+                <BorderGlow
+                  className="wiz-xp-glow"
+                  backgroundColor="var(--surface-2)"
+                  borderColor="var(--accent-line)"
+                  borderRadius={20}
+                  glowRadius={28}
+                  glowIntensity={0.85}
+                  fillOpacity={0.32}
+                  edgeSensitivity={18}
+                  boxShadow="none"
+                  style={{ marginTop: 22 }}
+                >
                 <div className="xpbox">
                   <div className="row">
                     <div>
@@ -1546,6 +1627,7 @@ function CreateEventWizardInner({
                     ))}
                   </div>
                 </div>
+                </BorderGlow>
 
                 <div className="note">
                   <Icon name="info" />
@@ -1670,7 +1752,7 @@ function CreateEventWizardInner({
                 </div>
               </div>
             </div>
-          </div>
+          </BorderGlow>
         </div>
 
         {/* Live Preview & Event Power Meter */}

@@ -453,6 +453,15 @@ body:has(.otp-page) {
   box-shadow: 0 0 0 3px var(--red-soft);
 }
 
+.otp-email-glow .otp-email-input,
+.otp-email-glow .otp-email-input:focus,
+.otp-email-glow .otp-email-input.has-value,
+.otp-email-glow .otp-email-input.has-error {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 /* OTP 6-Digit Row + Collapse Animation Stage */
 .otp-interaction-stage {
   position: relative;

@@ -157,6 +157,7 @@ export default function UserDashboard() {
   const [eventsData, setEventsData] = useState<EventsResponse | null>(null);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [editProfileSignal, setEditProfileSignal] = useState(0);
   const router = useRouter();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -563,14 +564,14 @@ export default function UserDashboard() {
             .from(c.querySelectorAll(".abadge"), { y: 22, opacity: 0, scale: 0.96, duration: 1, stagger: 0.05, clearProps: "transform,opacity" }, 0.3)
             .from(c.querySelectorAll(".abadge .tile"), { scale: 0, rotation: -28, duration: 1, ease: "back.out(2)", stagger: 0.05 }, 0.38);
         } else if (kind === "podium") {
-          tl.from(c.querySelectorAll(".ped"), { scaleY: 0, transformOrigin: "50% 100%", duration: 1.3, stagger: 0.12, clearProps: "transform" }, 0.15)
-            .from(c.querySelectorAll(".pod .av"), { y: -40, opacity: 0, scale: 0.6, duration: 1.2, ease: "back.out(1.6)", stagger: 0.12 }, 0.4)
-            .from(c.querySelectorAll(".pod .nm, .pod .px"), { y: 10, opacity: 0, duration: 0.8, stagger: 0.06 }, 0.65)
-            .from(c.querySelectorAll(".crown"), { y: -18, scale: 0, rotation: -30, duration: 1, ease: "back.out(2.4)" }, 0.95);
+          tl.from(c.querySelectorAll(".lb-pod-ped"), { scaleY: 0, transformOrigin: "50% 100%", duration: 1.1, stagger: 0.1, clearProps: "transform" }, 0.12)
+            .from(c.querySelectorAll(".lb-pod-av"), { y: -32, opacity: 0, scale: 0.65, duration: 1.05, ease: "back.out(1.6)", stagger: 0.1 }, 0.32)
+            .from(c.querySelectorAll(".lb-pod-name, .lb-pod-stats"), { y: 10, opacity: 0, duration: 0.75, stagger: 0.05 }, 0.55)
+            .from(c.querySelectorAll(".lb-pod-crown"), { y: -16, scale: 0, rotation: -26, duration: 0.9, ease: "back.out(2.4)" }, 0.8);
         } else if (kind === "ltable") {
-          tl.from(c.querySelectorAll(".ltr-h"), { opacity: 0, y: -6, duration: 0.8 }, 0.1)
-            .from(c.querySelectorAll(".ltr"), { y: 16, opacity: 0, duration: 1, stagger: 0.07 }, 0.2)
-            .from(c.querySelectorAll(".ltr .av"), { scale: 0, duration: 0.8, ease: "back.out(2.2)", stagger: 0.07 }, 0.3);
+          tl.from(c.querySelectorAll(".lb-tbl-h"), { opacity: 0, y: -6, duration: 0.7 }, 0.08)
+            .from(c.querySelectorAll(".lb-tbl-row"), { y: 14, opacity: 0, duration: 0.85, stagger: 0.05 }, 0.16)
+            .from(c.querySelectorAll(".lb-tbl-av"), { scale: 0, duration: 0.7, ease: "back.out(2)", stagger: 0.05 }, 0.24);
         } else if (kind === "lb") {
           animHead(c, tl, 0.05);
           tl.from(c.querySelectorAll(".lb-h > *"), { opacity: 0, y: -6, duration: 0.7, stagger: 0.05 }, 0.15)
@@ -1261,6 +1262,19 @@ export default function UserDashboard() {
               updateState((prev) => ({ ...prev, notif: false }));
             }}
             onNavigateProfile={() => go("profile")}
+            onEditProfile={() => {
+              go("profile");
+              setEditProfileSignal((n) => n + 1);
+            }}
+            onLogout={async () => {
+              clearCachedEvents();
+              try {
+                await logoutUser();
+              } catch {
+                // ignore network errors on logout
+              }
+              router.push("/");
+            }}
           />
 
           <DashboardView
@@ -1357,37 +1371,37 @@ export default function UserDashboard() {
                 const pod = document.getElementById("podium");
                 const tab = document.getElementById("ltable");
                 if (pod) {
-                  gsap.from(pod.querySelectorAll(".ped"), {
+                  gsap.from(pod.querySelectorAll(".lb-pod-ped"), {
                     scaleY: 0,
                     transformOrigin: "50% 100%",
-                    duration: 1,
-                    stagger: 0.1,
+                    duration: 0.85,
+                    stagger: 0.08,
                     ease: "expo.out",
                     clearProps: "transform",
                   });
-                  gsap.from(pod.querySelectorAll(".pod .av"), {
-                    y: -30,
+                  gsap.from(pod.querySelectorAll(".lb-pod-av"), {
+                    y: -24,
                     opacity: 0,
-                    scale: 0.7,
-                    duration: 1,
-                    stagger: 0.1,
+                    scale: 0.72,
+                    duration: 0.85,
+                    stagger: 0.08,
                     ease: "back.out(1.6)",
                     clearProps: "transform,opacity",
                   });
-                  gsap.from(pod.querySelectorAll(".nm, .px, .crown"), {
+                  gsap.from(pod.querySelectorAll(".lb-pod-name, .lb-pod-stats, .lb-pod-crown"), {
                     y: 10,
                     opacity: 0,
-                    duration: 0.7,
-                    stagger: 0.05,
+                    duration: 0.65,
+                    stagger: 0.04,
                     clearProps: "transform,opacity",
                   });
                 }
                 if (tab) {
-                  gsap.from(tab.querySelectorAll(".ltr-h, .ltr"), {
-                    y: 14,
+                  gsap.from(tab.querySelectorAll(".lb-tbl-h, .lb-tbl-row"), {
+                    y: 12,
                     opacity: 0,
-                    duration: 0.7,
-                    stagger: 0.05,
+                    duration: 0.65,
+                    stagger: 0.04,
                     clearProps: "transform,opacity",
                   });
                 }
@@ -1398,6 +1412,7 @@ export default function UserDashboard() {
           <ProfileView
             active={cur === "profile"}
             user={currentUser}
+            editProfileSignal={editProfileSignal}
             onUserUpdated={(updatedUser) => {
               const prevXp = currentUser?.totalXp ?? 0;
               setCurrentUser(updatedUser);
