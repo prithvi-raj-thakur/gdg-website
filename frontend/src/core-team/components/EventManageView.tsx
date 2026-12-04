@@ -24,6 +24,7 @@ import BorderGlow from "@/components/BorderGlow";
 import { LiquidDatePicker } from "@/components/LiquidDatePicker";
 import { LiquidTimePicker } from "@/components/LiquidTimePicker";
 import { LiquidSelect } from "@/components/LiquidSelect";
+import { GdgLoader } from "@/components/GdgLoader";
 
 const MANAGE_FIELD_GLOW = {
   backgroundColor: "var(--surface-2)",
@@ -451,7 +452,7 @@ export function EventManageView({
           </div>
 
           {loadingParticipants ? (
-            <div className="empty">Loading registered participants...</div>
+            <GdgLoader label="Loading registered participants..." minHeight={160} />
           ) : participants.length ? (
             <div className="ev-pt-table-wrap">
               <table className="ev-pt-table">

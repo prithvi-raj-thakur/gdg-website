@@ -8,6 +8,7 @@ import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
+import { GdgLoader } from "@/components/GdgLoader";
 
 interface EventsViewProps {
   active: boolean;
@@ -206,11 +207,13 @@ export function EventsView({
 
         {!detailEvent ? (
           <Card className="c12" dataK="evdetail">
-            <div className="empty" style={{ padding: "48px 20px" }}>
-              {loading && !allEvents.length
-                ? "Loading event details..."
-                : "Event not found or removed."}
-            </div>
+            {loading && !allEvents.length ? (
+              <GdgLoader label="Loading event details..." minHeight={180} />
+            ) : (
+              <div className="empty" style={{ padding: "48px 20px" }}>
+                Event not found or removed.
+              </div>
+            )}
           </Card>
         ) : (
           <>
@@ -489,7 +492,7 @@ export function EventsView({
       <div className="grid">
         <Card className="c8" dataK="evfeat">
           {loading && !allEvents.length ? (
-            <div className="empty">Loading events...</div>
+            <GdgLoader label="Loading events..." minHeight={200} />
           ) : featured && featuredDate ? (
             <div className="ev-feat">
               <div className="ev-vis">
@@ -614,7 +617,7 @@ export function EventsView({
             </div>
             <div className="egrid" id="egrid">
             {loading && !allEvents.length ? (
-              <div className="empty">Loading events...</div>
+              <GdgLoader label="Loading events..." minHeight={180} />
             ) : list.length ? (
               list.map((e) => {
                 const { icon, color } = categoryIcon(e.category || "Workshop");

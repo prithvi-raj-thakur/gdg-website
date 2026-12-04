@@ -7,6 +7,7 @@ import { hue } from "../utils";
 import { Card } from "../components/Card";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
+import { GdgLoader } from "@/components/GdgLoader";
 
 interface TeamViewProps {
   active: boolean;
@@ -82,7 +83,7 @@ export function TeamView({
                   <span>Action</span>
                 </div>
                 {coreTeamLoading && !coreTeamRequests.length ? (
-                  <div className="empty">Loading Core Team requests...</div>
+                  <GdgLoader label="Loading Core Team requests..." minHeight={160} />
                 ) : coreTeamRequests.length ? (
                   coreTeamRequests.map((req) => {
                     const h = hue(req.fullName);
