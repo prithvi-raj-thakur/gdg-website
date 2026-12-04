@@ -38,6 +38,20 @@ export function MenuPopover({ menu, onClose }: MenuPopoverProps) {
     const raf = requestAnimationFrame(() => setShownMenu(menu));
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduce) {
+      gsap.fromTo(
+        el,
+        { opacity: 0, y: -10, scale: 0.94, filter: "blur(8px)" },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: "blur(0px)",
+          duration: 0.36,
+          ease: "expo.out",
+          transformOrigin: menu.origin,
+          clearProps: "filter,transform",
+        }
+      );
       const items = el.querySelectorAll(".mi, .pi");
       if (items.length) {
         gsap.from(items, {

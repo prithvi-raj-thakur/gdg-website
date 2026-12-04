@@ -386,6 +386,23 @@
   transform: translateY(-1px);
 }
 
+.input-wrap-glow .input-wrap input,
+.input-wrap-glow .input-wrap select,
+.input-wrap-glow .input-wrap input:hover,
+.input-wrap-glow .input-wrap select:hover,
+.input-wrap-glow .input-wrap input:focus,
+.input-wrap-glow .input-wrap select:focus {
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  transform: none;
+}
+
+.input-wrap-glow:focus-within {
+  background: #ffffff !important;
+  transform: translateY(-1px) !important;
+}
+
 .password-toggle-btn {
   position: absolute;
   right: 14px;

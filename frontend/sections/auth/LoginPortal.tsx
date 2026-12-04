@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import gsap from "gsap";
 import LoginVisual from "./LoginVisual";
 import SpecularButton from "@/components/SpecularButton";
+import BorderGlow from "@/components/BorderGlow";
+import { LiquidSelect } from "@/components/LiquidSelect";
 import {
   AuthApiError,
   getGoogleParticipantAuthUrl,
@@ -17,6 +19,20 @@ import {
   resendVerificationEmail,
 } from "@/lib/auth";
 import "./login.css";
+
+const AUTH_FIELD_GLOW_PROPS = {
+  theme: "light" as const,
+  className: "input-wrap-glow",
+  backgroundColor: "#f2f1fa",
+  borderColor: "#d4d3ee",
+  borderRadius: 13,
+  glowRadius: 22,
+  glowIntensity: 0.72,
+  fillOpacity: 0.24,
+  edgeSensitivity: 8,
+  coneSpread: 34,
+  boxShadow: "0 1px 3px rgba(16, 15, 38, 0.03)",
+} as const;
 
 export type RoleType = "participant" | "core-team" | "admin";
 export type AuthMode = "signin" | "signup";
@@ -637,16 +653,18 @@ export default function LoginPortal({
                   <label className="field-label" htmlFor="auth-name">
                     Full Name
                   </label>
-                  <div className="input-wrap">
-                    <input
-                      id="auth-name"
-                      type="text"
-                      required
-                      placeholder="e.g. Priyanshu Sharma"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </div>
+                  <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                    <div className="input-wrap">
+                      <input
+                        id="auth-name"
+                        type="text"
+                        required
+                        placeholder="e.g. Priyanshu Sharma"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                      />
+                    </div>
+                  </BorderGlow>
                 </div>
               )}
 
@@ -655,19 +673,18 @@ export default function LoginPortal({
                   <label className="field-label" htmlFor="auth-domain">
                     Core Team Domain
                   </label>
-                  <div className="input-wrap">
-                    <select
-                      id="auth-domain"
-                      value={coreDomain}
-                      onChange={(e) => setCoreDomain(e.target.value)}
-                    >
-                      {CORE_TEAM_DOMAINS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                    <div className="input-wrap">
+                      <LiquidSelect
+                        id="auth-domain"
+                        light
+                        value={coreDomain}
+                        options={CORE_TEAM_DOMAINS.map((d) => ({ value: d, label: d }))}
+                        onChange={setCoreDomain}
+                        triggerStyle={{ padding: "10px 14px" }}
+                      />
+                    </div>
+                  </BorderGlow>
                 </div>
               )}
 
@@ -675,16 +692,18 @@ export default function LoginPortal({
                 <label className="field-label" htmlFor="auth-email">
                   {currentRole.emailLabel}
                 </label>
-                <div className="input-wrap">
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    placeholder={currentRole.emailPlaceholder}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
+                <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                  <div className="input-wrap">
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required
+                      placeholder={currentRole.emailPlaceholder}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                </BorderGlow>
               </div>
 
               {role === "participant" && effectiveMode === "signup" && (
@@ -693,38 +712,48 @@ export default function LoginPortal({
                     <label className="field-label" htmlFor="auth-dept">
                       Department / Branch
                     </label>
-                    <div className="input-wrap">
-                      <select
-                        id="auth-dept"
-                        value={department}
-                        onChange={(e) => setDepartment(e.target.value)}
-                      >
-                        <option value="CSE">CSE</option>
-                        <option value="IT">IT</option>
-                        <option value="ECE">ECE</option>
-                        <option value="EE">EE</option>
-                        <option value="AI & ML">AI & ML</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
+                    <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                      <div className="input-wrap">
+                        <LiquidSelect
+                          id="auth-dept"
+                          light
+                          value={department}
+                          options={[
+                            { value: "CSE", label: "CSE" },
+                            { value: "IT", label: "IT" },
+                            { value: "ECE", label: "ECE" },
+                            { value: "EE", label: "EE" },
+                            { value: "AI & ML", label: "AI & ML" },
+                            { value: "Other", label: "Other" },
+                          ]}
+                          onChange={setDepartment}
+                          triggerStyle={{ padding: "10px 14px" }}
+                        />
+                      </div>
+                    </BorderGlow>
                   </div>
 
                   <div className="login-field">
                     <label className="field-label" htmlFor="auth-year">
                       College Year
                     </label>
-                    <div className="input-wrap">
-                      <select
-                        id="auth-year"
-                        value={year}
-                        onChange={(e) => setYear(e.target.value)}
-                      >
-                        <option value="1st Year">1st Year</option>
-                        <option value="2nd Year">2nd Year</option>
-                        <option value="3rd Year">3rd Year</option>
-                        <option value="4th Year">4th Year</option>
-                      </select>
-                    </div>
+                    <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                      <div className="input-wrap">
+                        <LiquidSelect
+                          id="auth-year"
+                          light
+                          value={year}
+                          options={[
+                            { value: "1st Year", label: "1st Year" },
+                            { value: "2nd Year", label: "2nd Year" },
+                            { value: "3rd Year", label: "3rd Year" },
+                            { value: "4th Year", label: "4th Year" },
+                          ]}
+                          onChange={setYear}
+                          triggerStyle={{ padding: "10px 14px" }}
+                        />
+                      </div>
+                    </BorderGlow>
                   </div>
                 </div>
               )}
@@ -735,12 +764,68 @@ export default function LoginPortal({
                     <label className="field-label" htmlFor="auth-pwd">
                       Password
                     </label>
+                    <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                      <div className="input-wrap">
+                        <input
+                          id="auth-pwd"
+                          type={showPassword ? "text" : "password"}
+                          required
+                          placeholder="Min. 8 characters"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="password-toggle-btn"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label="Toggle password visibility"
+                        >
+                          {showPassword ? (
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                              <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                          ) : (
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                              <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </BorderGlow>
+                  </div>
+
+                  <div className="login-field">
+                    <label className="field-label" htmlFor="auth-pwd-confirm">
+                      Confirm
+                    </label>
+                    <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
+                      <div className="input-wrap">
+                        <input
+                          id="auth-pwd-confirm"
+                          type={showPassword ? "text" : "password"}
+                          required
+                          placeholder="Re-enter password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                        />
+                      </div>
+                    </BorderGlow>
+                  </div>
+                </div>
+              ) : (
+                <div className="login-field anim-target">
+                  <label className="field-label" htmlFor="auth-pwd-single">
+                    Password
+                  </label>
+                  <BorderGlow {...AUTH_FIELD_GLOW_PROPS}>
                     <div className="input-wrap">
                       <input
-                        id="auth-pwd"
+                        id="auth-pwd-single"
                         type={showPassword ? "text" : "password"}
                         required
-                        placeholder="Min. 8 characters"
+                        placeholder="Enter password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                       />
@@ -763,57 +848,7 @@ export default function LoginPortal({
                         )}
                       </button>
                     </div>
-                  </div>
-
-                  <div className="login-field">
-                    <label className="field-label" htmlFor="auth-pwd-confirm">
-                      Confirm
-                    </label>
-                    <div className="input-wrap">
-                      <input
-                        id="auth-pwd-confirm"
-                        type={showPassword ? "text" : "password"}
-                        required
-                        placeholder="Re-enter password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="login-field anim-target">
-                  <label className="field-label" htmlFor="auth-pwd-single">
-                    Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
-                      id="auth-pwd-single"
-                      type={showPassword ? "text" : "password"}
-                      required
-                      placeholder="Enter password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle-btn"
-                      onClick={() => setShowPassword(!showPassword)}
-                      aria-label="Toggle password visibility"
-                    >
-                      {showPassword ? (
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-                          <line x1="1" y1="1" x2="23" y2="23"></line>
-                        </svg>
-                      ) : (
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                          <circle cx="12" cy="12" r="3"></circle>
-                        </svg>
-                      )}
-                    </button>
-                  </div>
+                  </BorderGlow>
                 </div>
               )}
 

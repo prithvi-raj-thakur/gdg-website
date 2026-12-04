@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { ArrowRight, Mail } from "lucide-react";
+import BorderGlow from "@/components/BorderGlow";
 
 interface EmailStepProps {
   initialEmail?: string;
@@ -85,28 +86,44 @@ export default function EmailStep({
             </div>
           )}
 
-          <div className="otp-email-input-shell">
-            <span className="otp-email-icon" aria-hidden="true">
-              <Mail size={17} strokeWidth={1.6} />
-            </span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError("");
-              }}
-              placeholder="name@nsec.ac.in"
-              disabled={isLoading}
-              autoFocus
-              className={[
-                "otp-email-input",
-                error ? "has-error" : email.trim() !== "" ? "has-value" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            />
-          </div>
+          <BorderGlow
+            theme="dark"
+            backgroundColor="#090b11"
+            borderRadius={12}
+            glowRadius={22}
+            glowIntensity={0.88}
+            fillOpacity={0.32}
+            edgeSensitivity={8}
+            coneSpread={34}
+            borderColor={error ? "rgba(242, 139, 130, 0.65)" : undefined}
+            glowColor={error ? "4 86 72" : undefined}
+            colors={error ? ["#ea4335", "#f28b82", "#fbbc04"] : undefined}
+            className="otp-email-glow"
+            style={{ position: "relative", zIndex: 1 }}
+          >
+            <div className="otp-email-input-shell">
+              <span className="otp-email-icon" aria-hidden="true">
+                <Mail size={17} strokeWidth={1.6} />
+              </span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError("");
+                }}
+                placeholder="name@nsec.ac.in"
+                disabled={isLoading}
+                autoFocus
+                className={[
+                  "otp-email-input",
+                  error ? "has-error" : email.trim() !== "" ? "has-value" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              />
+            </div>
+          </BorderGlow>
         </div>
 
         <button

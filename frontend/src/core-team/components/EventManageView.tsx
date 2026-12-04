@@ -20,6 +20,22 @@ import {
   nf,
 } from "../utils";
 import { Icon } from "./SvgSymbols";
+import BorderGlow from "@/components/BorderGlow";
+import { LiquidDatePicker } from "@/components/LiquidDatePicker";
+import { LiquidTimePicker } from "@/components/LiquidTimePicker";
+import { LiquidSelect } from "@/components/LiquidSelect";
+
+const MANAGE_FIELD_GLOW = {
+  backgroundColor: "var(--surface-2)",
+  borderColor: "var(--line-2)",
+  borderRadius: 12,
+  glowRadius: 20,
+  glowIntensity: 0.78,
+  fillOpacity: 0.28,
+  edgeSensitivity: 8,
+  coneSpread: 34,
+  boxShadow: "none",
+} as const;
 
 interface EventManageViewProps {
   event: CoreEvent;
@@ -218,50 +234,59 @@ export function EventManageView({
             <div className="ev-edit-row2">
               <div className="ev-edit-fld">
                 <label>Date</label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <LiquidDatePicker
+                    value={date}
+                    onChange={setDate}
+                    triggerStyle={{ padding: "10px 12px" }}
+                  />
+                </BorderGlow>
               </div>
               <div className="ev-edit-fld">
                 <label>Time</label>
-                <input
-                  type="time"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                />
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <LiquidTimePicker
+                    value={time}
+                    onChange={setTime}
+                    triggerStyle={{ padding: "10px 12px" }}
+                  />
+                </BorderGlow>
               </div>
             </div>
 
             <div className="ev-edit-row2">
               <div className="ev-edit-fld">
                 <label>Mode</label>
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as EventMode)}
-                >
-                  <option value="Offline">Offline</option>
-                  <option value="Online">Online</option>
-                  <option value="Hybrid">Hybrid</option>
-                </select>
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <LiquidSelect
+                    value={mode}
+                    options={[
+                      { value: "Offline", label: "Offline" },
+                      { value: "Online", label: "Online" },
+                      { value: "Hybrid", label: "Hybrid" },
+                    ]}
+                    onChange={(val) => setMode(val as EventMode)}
+                    triggerStyle={{ padding: "10px 12px" }}
+                  />
+                </BorderGlow>
               </div>
               <div className="ev-edit-fld">
                 <label>
                   {mode === "Online" ? "Meeting Link" : "Location / Venue"}
                 </label>
-                <input
-                  type="text"
-                  value={location}
-                  maxLength={140}
-                  placeholder={
-                    mode === "Online"
-                      ? "https://meet.google.com/..."
-                      : "e.g. NSEC Auditorium"
-                  }
-                  onChange={(e) => setLocation(e.target.value)}
-                />
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <input
+                    type="text"
+                    value={location}
+                    maxLength={140}
+                    placeholder={
+                      mode === "Online"
+                        ? "https://meet.google.com/..."
+                        : "e.g. NSEC Auditorium"
+                    }
+                    onChange={(e) => setLocation(e.target.value)}
+                  />
+                </BorderGlow>
               </div>
             </div>
 
@@ -290,34 +315,38 @@ export function EventManageView({
               <div className="ev-edit-speakers">
                 {speakers.map((sp, idx) => (
                   <div key={idx} className="ev-edit-spk-row">
-                    <input
-                      type="text"
-                      placeholder="Speaker name"
-                      maxLength={120}
-                      value={sp.name}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSpeakers((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, name: val } : item
-                          )
-                        );
-                      }}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Designation / Org"
-                      maxLength={140}
-                      value={sp.role}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSpeakers((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, role: val } : item
-                          )
-                        );
-                      }}
-                    />
+                    <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                      <input
+                        type="text"
+                        placeholder="Speaker name"
+                        maxLength={120}
+                        value={sp.name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSpeakers((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, name: val } : item
+                            )
+                          );
+                        }}
+                      />
+                    </BorderGlow>
+                    <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                      <input
+                        type="text"
+                        placeholder="Designation / Org"
+                        maxLength={140}
+                        value={sp.role}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSpeakers((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, role: val } : item
+                            )
+                          );
+                        }}
+                      />
+                    </BorderGlow>
                     {speakers.length > 1 ? (
                       <button
                         type="button"
@@ -351,13 +380,15 @@ export function EventManageView({
           <form className="ev-edit-form" onSubmit={handlePostAnnouncement}>
             <div className="ev-edit-fld">
               <label>Announcement for registered participants</label>
-              <textarea
-                rows={3}
-                maxLength={1000}
-                placeholder="Share room updates, Google Form reminders, pre-event instructions, or meeting link changes..."
-                value={announcementText}
-                onChange={(e) => setAnnouncementText(e.target.value)}
-              />
+              <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Share room updates, Google Form reminders, pre-event instructions, or meeting link changes..."
+                  value={announcementText}
+                  onChange={(e) => setAnnouncementText(e.target.value)}
+                />
+              </BorderGlow>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button

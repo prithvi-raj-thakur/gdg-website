@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   disconnectGitHub,
   getGitHubConnectUrl,
@@ -15,10 +16,38 @@ import { Card } from "../components/Card";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
 import { UserAvatar } from "../components/UserAvatar";
+import { TechStackPicker } from "../components/TechStackPicker";
+import { MAX_TECH_STACK } from "../data/techStackDb";
+import BorderGlow from "@/components/BorderGlow";
+import { LiquidSelect } from "@/components/LiquidSelect";
+
+const PROFILE_FIELD_GLOW = {
+  backgroundColor: "var(--surface-2)",
+  borderColor: "var(--line)",
+  borderRadius: 11,
+  glowRadius: 20,
+  glowIntensity: 0.78,
+  fillOpacity: 0.28,
+  edgeSensitivity: 8,
+  coneSpread: 34,
+  boxShadow: "none",
+} as const;
+
+const PROFILE_MODAL_GLOW = {
+  backgroundColor: "var(--surface)",
+  borderColor: "var(--line-2)",
+  borderRadius: 22,
+  glowRadius: 36,
+  glowIntensity: 0.88,
+  fillOpacity: 0.3,
+  edgeSensitivity: 24,
+  overflow: "auto" as const,
+} as const;
 
 interface ProfileViewProps {
   active: boolean;
   user?: AuthUser | null;
+  editProfileSignal?: number;
   onUserUpdated?: (user: AuthUser) => void;
   onToast: (msg: string) => void;
 }
@@ -26,10 +55,13 @@ interface ProfileViewProps {
 const DEPARTMENTS = ["CSE", "IT", "ECE", "EE", "AI & ML", "Other"];
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
 
-export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileViewProps) {
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-
+export function ProfileView({
+  active,
+  user,
+  editProfileSignal = 0,
+  onUserUpdated,
+  onToast,
+}: ProfileViewProps) {
   // Edit Avatar modal state
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -44,10 +76,11 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
   const [quickEditError, setQuickEditError] = useState<string | null>(null);
   const [githubDisconnecting, setGithubDisconnecting] = useState(false);
 
-  // Tech stack inline add state
-  const [addingTech, setAddingTech] = useState(false);
-  const [newTechInput, setNewTechInput] = useState("");
-  const [savingTech, setSavingTech] = useState(false);
+  // Tech stack inline picker & optimistic sync queue
+  const [techExpanded, setTechExpanded] = useState(false);
+  const [optimisticTechChips, setOptimisticTechChips] = useState<string[] | null>(null);
+  const queuedTechRef = useRef<string[] | null>(null);
+  const flushingTechRef = useRef(false);
 
   // Featured projects modal state
   const [projectModalOpen, setProjectModalOpen] = useState(false);
@@ -65,7 +98,6 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
   const [collegeYear, setCollegeYear] = useState("");
   const [headline, setHeadline] = useState("");
   const [bio, setBio] = useState("");
-  const [techStackInput, setTechStackInput] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [instagramUrl, setInstagramUrl] = useState("");
@@ -103,12 +135,17 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
     user?.bio?.trim() ||
     "Building cool stuff, learning new tech, and contributing to open source.";
 
-  const techChips = user?.techStack?.trim()
-    ? user.techStack
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean)
+  const serverTechChips = user?.techStack?.trim()
+    ? Array.from(
+        new Set(
+          user.techStack
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_TECH_STACK)
     : [];
+  const techChips = optimisticTechChips ?? serverTechChips;
 
   const featuredProjects = user?.featuredProjects || [];
 
@@ -203,6 +240,15 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
     setQuickEditOpen(true);
   };
 
+  useEffect(() => {
+    if (!editProfileSignal) return;
+    const raf = requestAnimationFrame(() => {
+      openQuickEditModal();
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editProfileSignal]);
+
   const handleSaveQuickEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (quickSaving) return;
@@ -237,80 +283,44 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
     }
   };
 
-  const openEditor = () => {
-    setFullName(user?.fullName || "");
-    setDepartment(user?.department || "");
-    setCollegeYear(user?.collegeYear || "");
-    setHeadline(user?.headline || "");
-    setBio(user?.bio || "");
-    setTechStackInput(user?.techStack || "");
-    setGithubUrl(user?.githubUrl || "");
-    setLinkedinUrl(user?.linkedinUrl || "");
-    setInstagramUrl(user?.instagramUrl || "");
-    setYoutubeUrl(user?.youtubeUrl || "");
-    setWebsiteUrl(user?.websiteUrl || "");
-    setEditing(true);
-  };
-
-  const saveTechStackList = async (nextChips: string[], toastMsg: string) => {
-    if (savingTech) return;
-    setSavingTech(true);
+  const flushTechQueue = async () => {
+    if (flushingTechRef.current) return;
+    flushingTechRef.current = true;
     try {
-      const updated = await updateProfile({
-        fullName: user?.fullName || "Participant",
-        department: user?.department || null,
-        collegeYear: user?.collegeYear || null,
-        headline: user?.headline || null,
-        bio: user?.bio || null,
-        githubUrl: user?.githubUrl || null,
-        linkedinUrl: user?.linkedinUrl || null,
-        instagramUrl: user?.instagramUrl || null,
-        youtubeUrl: user?.youtubeUrl || null,
-        websiteUrl: user?.websiteUrl || null,
-        techStack: nextChips.length > 0 ? nextChips.join(", ") : null,
-      });
-      onUserUpdated?.(updated);
-      onToast(toastMsg);
-      return true;
+      while (queuedTechRef.current !== null) {
+        const targetChips = queuedTechRef.current;
+        queuedTechRef.current = null;
+        const updated = await updateProfile({
+          fullName: user?.fullName || "Participant",
+          department: user?.department || null,
+          collegeYear: user?.collegeYear || null,
+          headline: user?.headline || null,
+          bio: user?.bio || null,
+          githubUrl: user?.githubUrl || null,
+          linkedinUrl: user?.linkedinUrl || null,
+          instagramUrl: user?.instagramUrl || null,
+          youtubeUrl: user?.youtubeUrl || null,
+          websiteUrl: user?.websiteUrl || null,
+          techStack: targetChips.length > 0 ? targetChips.join(", ") : null,
+        });
+        onUserUpdated?.(updated);
+      }
+      setOptimisticTechChips(null);
     } catch (err) {
+      queuedTechRef.current = null;
+      setOptimisticTechChips(null);
       onToast(err instanceof Error ? err.message : "Could not update tech stack");
-      return false;
     } finally {
-      setSavingTech(false);
+      flushingTechRef.current = false;
     }
   };
 
-  const handleAddTechStack = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const candidates = newTechInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (candidates.length === 0) return;
-
-    const existingLower = new Set(techChips.map((c) => c.toLowerCase()));
-    const additions = candidates.filter((item) => {
-      const key = item.toLowerCase();
-      if (existingLower.has(key)) return false;
-      existingLower.add(key);
-      return true;
-    });
-
-    if (additions.length === 0) {
-      onToast("Tech already in your stack");
-      return;
-    }
-
-    const ok = await saveTechStackList([...techChips, ...additions], "Tech stack updated");
-    if (ok) {
-      setNewTechInput("");
-      setAddingTech(false);
-    }
-  };
-
-  const handleRemoveTechStack = async (chip: string) => {
-    const next = techChips.filter((c) => c !== chip);
-    await saveTechStackList(next, `Removed ${chip}`);
+  const applyTechStackChange = (nextChips: string[], toastMsg?: string) => {
+    const capped = nextChips.slice(0, MAX_TECH_STACK);
+    setOptimisticTechChips(capped);
+    queuedTechRef.current = capped;
+    if (toastMsg) onToast(toastMsg);
+    void flushTechQueue();
   };
 
   const openAvatarModal = () => {
@@ -376,7 +386,7 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
       }
       onUserUpdated?.(updated);
       setAvatarModalOpen(false);
-      onToast(selectedFile ? "Avatar uploaded to Cloudinary" : "Avatar updated");
+      onToast("Avatar updated");
     } catch (err) {
       setAvatarModalError(
         err instanceof Error ? err.message : "Could not update avatar."
@@ -401,39 +411,6 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
       );
     } finally {
       setAvatarUploading(false);
-    }
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    if (!fullName.trim()) {
-      onToast("Full name is required");
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const updated = await updateProfile({
-        fullName: fullName.trim(),
-        department: department.trim() || null,
-        collegeYear: collegeYear.trim() || null,
-        headline: headline.trim() || null,
-        bio: bio.trim() || null,
-        githubUrl: githubUrl.trim() || null,
-        linkedinUrl: linkedinUrl.trim() || null,
-        instagramUrl: instagramUrl.trim() || null,
-        youtubeUrl: youtubeUrl.trim() || null,
-        websiteUrl: websiteUrl.trim() || null,
-        techStack: techStackInput.trim() || null,
-      });
-      onUserUpdated?.(updated);
-      setEditing(false);
-      onToast("Profile updated");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not save profile");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -479,40 +456,40 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
         <div className="ph-actions">
           <button
             type="button"
-            className={`btn ${isGithubConnected ? "bad" : "ghost"}`}
+            className={isGithubConnected ? "btn btn-gh-disconnect" : "btn"}
             onClick={handleToggleGitHub}
             disabled={githubDisconnecting}
             title={
               isGithubConnected && user?.githubUsername
-                ? `Connected as @${user.githubUsername}`
+                ? `Connected as @${user.githubUsername} — click to disconnect`
                 : "Connect your GitHub profile via OAuth"
             }
           >
-            <Icon name="github" />
-            {githubDisconnecting
-              ? "Disconnecting..."
-              : isGithubConnected
-                ? "Disconnect GitHub"
-                : "Connect GitHub"}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={openAvatarModal}
-          >
-            <svg viewBox="0 0 24 24" className="ic" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
-              <circle cx="12" cy="13" r="3.5" />
-            </svg>
-            Edit Avatar
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => (editing ? setEditing(false) : openEditor())}
-          >
-            <Icon name="user" />
-            {editing ? "Close Editor" : "Edit Profile"}
+            {isGithubConnected ? (
+              <svg
+                viewBox="0 0 24 24"
+                className="ic"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            ) : (
+              <Icon name="github" />
+            )}
+            <span>
+              {githubDisconnecting
+                ? "Disconnecting..."
+                : isGithubConnected
+                  ? "Disconnect GitHub"
+                  : "Connect GitHub"}
+            </span>
           </button>
         </div>
       </div>
@@ -674,246 +651,40 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
           </Card>
         </div>
 
-        {editing && (
-          <Card className="c12" dataK="generic">
-            <div className="head">
-              <h3>Edit Profile</h3>
-            </div>
-            <form onSubmit={handleSaveProfile}>
-              <div className="pf-edit-grid">
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-fullname">Full Name</label>
-                  <input
-                    id="pf-fullname"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Your full name"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-headline">Headline</label>
-                  <input
-                    id="pf-headline"
-                    type="text"
-                    value={headline}
-                    onChange={(e) => setHeadline(e.target.value)}
-                    placeholder="e.g. Full Stack Developer | Open Source"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-dept">Department / Branch</label>
-                  <select
-                    id="pf-dept"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                  >
-                    <option value="">blank</option>
-                    {DEPARTMENTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-year">College Year</label>
-                  <select
-                    id="pf-year"
-                    value={collegeYear}
-                    onChange={(e) => setCollegeYear(e.target.value)}
-                  >
-                    <option value="">blank</option>
-                    {YEARS.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="pf-edit-field full">
-                  <label htmlFor="pf-bio">Bio</label>
-                  <textarea
-                    id="pf-bio"
-                    rows={2}
-                    maxLength={300}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Tell the community what you love building..."
-                  />
-                </div>
-
-                <div className="pf-edit-field full">
-                  <label htmlFor="pf-tech">Tech Stack (comma separated)</label>
-                  <input
-                    id="pf-tech"
-                    type="text"
-                    value={techStackInput}
-                    onChange={(e) => setTechStackInput(e.target.value)}
-                    placeholder="React, Next.js, Java, Spring Boot"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-github">GitHub URL</label>
-                  <input
-                    id="pf-github"
-                    type="text"
-                    value={githubUrl}
-                    onChange={(e) => setGithubUrl(e.target.value)}
-                    placeholder="https://github.com/username"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-linkedin">LinkedIn URL</label>
-                  <input
-                    id="pf-linkedin"
-                    type="text"
-                    value={linkedinUrl}
-                    onChange={(e) => setLinkedinUrl(e.target.value)}
-                    placeholder="https://linkedin.com/in/username"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-insta">Instagram URL</label>
-                  <input
-                    id="pf-insta"
-                    type="text"
-                    value={instagramUrl}
-                    onChange={(e) => setInstagramUrl(e.target.value)}
-                    placeholder="https://instagram.com/username"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="pf-yt">YouTube URL</label>
-                  <input
-                    id="pf-yt"
-                    type="text"
-                    value={youtubeUrl}
-                    onChange={(e) => setYoutubeUrl(e.target.value)}
-                    placeholder="https://youtube.com/@channel"
-                  />
-                </div>
-
-                <div className="pf-edit-field full">
-                  <label htmlFor="pf-web">Website / Portfolio URL</label>
-                  <input
-                    id="pf-web"
-                    type="text"
-                    value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                    placeholder="https://yourportfolio.dev"
-                  />
-                </div>
-              </div>
-
-              <div className="pf-edit-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => setEditing(false)}
-                  disabled={saving}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn pri" disabled={saving}>
-                  {saving ? "Saving..." : "Save Profile"}
-                </button>
-              </div>
-            </form>
-          </Card>
-        )}
-
         <Card className="c5" dataK="generic">
-          <div className="head">
-            <h3>Tech Stack</h3>
+          <div className="head" style={{ marginBottom: "14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+              <h3>Tech Stack</h3>
+              <span className={`ts-count-pill sm${techChips.length >= MAX_TECH_STACK ? " full" : ""}`}>
+                {techChips.length}/{MAX_TECH_STACK}
+              </span>
+            </div>
             <button
               type="button"
-              className="pf-pen-btn"
+              className={`pf-pen-btn ts-head-toggle${techExpanded ? " active" : ""}`}
               style={{ width: "32px", height: "32px", borderRadius: "10px" }}
-              onClick={() => {
-                setAddingTech((prev) => !prev);
-                setNewTechInput("");
-              }}
-              aria-label="Add tech stack"
-              title="Add tech stack"
+              onClick={() => setTechExpanded((prev) => !prev)}
+              aria-label={techExpanded ? "Close technology search" : "Search and add technology"}
+              title={techExpanded ? "Done" : "Add technology"}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              {techExpanded ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              )}
             </button>
           </div>
 
-          {addingTech && (
-            <form
-              onSubmit={handleAddTechStack}
-              style={{ display: "flex", gap: "8px", marginBottom: techChips.length > 0 ? "12px" : 0 }}
-            >
-              <input
-                type="text"
-                autoFocus
-                value={newTechInput}
-                onChange={(e) => setNewTechInput(e.target.value)}
-                placeholder="e.g. React, TypeScript, Spring Boot"
-                disabled={savingTech}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: "8px 12px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--line-2)",
-                  background: "var(--surface-2)",
-                  color: "var(--text)",
-                  font: "inherit",
-                  fontSize: "13px",
-                  outline: "none",
-                }}
-              />
-              <button type="submit" className="btn pri sm" disabled={savingTech}>
-                {savingTech ? "Saving..." : "Add"}
-              </button>
-            </form>
-          )}
-
-          {techChips.length > 0 && (
-            <div className="tags" style={{ marginTop: 0 }}>
-              {techChips.map((tech) => (
-                <span
-                  key={tech}
-                  className="chp"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-                >
-                  <span>{tech}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTechStack(tech)}
-                    disabled={savingTech}
-                    aria-label={`Remove ${tech}`}
-                    title={`Remove ${tech}`}
-                    style={{
-                      background: "transparent",
-                      border: 0,
-                      padding: 0,
-                      color: "var(--muted)",
-                      cursor: "pointer",
-                      fontSize: "13px",
-                      lineHeight: 1,
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <TechStackPicker
+            selected={techChips}
+            expanded={techExpanded}
+            onExpandedChange={setTechExpanded}
+            onChange={applyTechStackChange}
+          />
         </Card>
 
         <Card className="c7" dataK="generic">
@@ -1025,421 +796,601 @@ export function ProfileView({ active, user, onUserUpdated, onToast }: ProfileVie
         </Card>
       </div>
 
-      {avatarModalOpen && (
-        <div
-          className="av-modal-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="av-modal-title"
-          onClick={() => {
-            if (!avatarUploading) setAvatarModalOpen(false);
-          }}
-        >
-          <div className="av-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="av-modal-head">
-              <h3 id="av-modal-title">Edit Avatar</h3>
-              <button
-                type="button"
-                className="av-modal-close"
-                onClick={() => setAvatarModalOpen(false)}
-                disabled={avatarUploading}
-                aria-label="Close avatar modal"
+      {avatarModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="av-modal-scrim"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="av-modal-title"
+            onClick={() => {
+              if (!avatarUploading) setAvatarModalOpen(false);
+            }}
+          >
+            <div className="av-modal-shell" style={{ width: "100%", maxWidth: "480px" }} onClick={(e) => e.stopPropagation()}>
+              <BorderGlow
+                {...PROFILE_MODAL_GLOW}
+                className="av-modal av-modal-glow"
+                style={{ padding: 0, overflow: "hidden", maxWidth: "480px" }}
+                contentStyle={{ padding: "24px 26px", maxHeight: "calc(100vh - 42px)", overflowY: "auto" }}
               >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAvatar}>
-              <div className="av-modal-preview">
-                <div className="av-modal-ring">
-                  <UserAvatar
-                    name={displayName}
-                    avatarUrl={modalPreviewSrc}
-                    className="av-fill"
-                  />
-                </div>
-                <div className="av-modal-meta">
-                  <b>{displayName}</b>
-                  <span>
-                    {selectedFile
-                      ? `Ready to upload to Cloudinary: ${selectedFile.name}`
-                      : modalPreviewSrc
-                        ? "Current profile photo"
-                        : "Showing first & last name initials"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="av-modal-btns">
-                <label
-                  htmlFor="cloudinary-avatar-file"
-                  className="btn ghost sm"
-                  style={{ cursor: "pointer" }}
-                >
-                  Choose Image (Cloudinary)
-                  <input
-                    id="cloudinary-avatar-file"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    onChange={handleAvatarFileSelect}
-                    style={{ display: "none" }}
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  onClick={handleRemoveAvatar}
-                  disabled={avatarUploading}
-                >
-                  Remove Photo (Use Initials)
-                </button>
-              </div>
-
-              <div className="pf-edit-field">
-                <label htmlFor="av-url-input">Or Paste Image URL</label>
-                <input
-                  id="av-url-input"
-                  type="text"
-                  value={avatarUrlInput}
-                  onChange={(e) => {
-                    setAvatarUrlInput(e.target.value);
-                    if (selectedFile) {
-                      setSelectedFile(null);
-                      if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
-                      setFilePreviewUrl(null);
-                    }
-                  }}
-                  placeholder="https://res.cloudinary.com/..."
-                />
-              </div>
-
-              {avatarModalError && (
-                <p
-                  role="alert"
-                  style={{
-                    margin: "12px 0 0",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    color: "var(--red)",
-                  }}
-                >
-                  {avatarModalError}
-                </p>
-              )}
-
-              <div className="pf-edit-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => setAvatarModalOpen(false)}
-                  disabled={avatarUploading}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn pri" disabled={avatarUploading}>
-                  {avatarUploading
-                    ? selectedFile
-                      ? "Uploading to Cloudinary..."
-                      : "Saving..."
-                    : selectedFile
-                      ? "Upload & Save"
-                      : "Save Avatar"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {quickEditOpen && (
-        <div
-          className="av-modal-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="quick-edit-title"
-          onClick={() => {
-            if (!quickSaving) setQuickEditOpen(false);
-          }}
-        >
-          <div className="av-modal" style={{ maxWidth: "540px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="av-modal-head">
-              <h3 id="quick-edit-title">Edit Profile Details</h3>
-              <button
-                type="button"
-                className="av-modal-close"
-                onClick={() => setQuickEditOpen(false)}
-                disabled={quickSaving}
-                aria-label="Close edit modal"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveQuickEdit}>
-              <div className="pf-edit-grid">
-                <div className="pf-edit-field full">
-                  <label htmlFor="qe-fullname">Name</label>
-                  <input
-                    id="qe-fullname"
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Your full name"
-                  />
-                </div>
-
-                <div className="pf-edit-field full">
-                  <label htmlFor="qe-headline">Headline</label>
-                  <input
-                    id="qe-headline"
-                    type="text"
-                    value={headline}
-                    onChange={(e) => setHeadline(e.target.value)}
-                    placeholder="e.g. Full Stack Developer | Open Source"
-                  />
-                </div>
-
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-dept">Department / Branch</label>
-                  <select
-                    id="qe-dept"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
+                <div className="av-modal-head">
+                  <div className="av-modal-title-wrap">
+                    <span className="prem-eyebrow">
+                      <i />
+                      Profile Photo
+                    </span>
+                    <h3 id="av-modal-title">Edit Avatar</h3>
+                    <p className="av-modal-sub">
+                      Upload a portrait or paste an image link for your developer card.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="av-modal-close"
+                    onClick={() => setAvatarModalOpen(false)}
+                    disabled={avatarUploading}
+                    aria-label="Close avatar modal"
                   >
-                    <option value="">blank</option>
-                    {DEPARTMENTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
                 </div>
 
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-year">College Year</label>
-                  <select
-                    id="qe-year"
-                    value={collegeYear}
-                    onChange={(e) => setCollegeYear(e.target.value)}
-                  >
-                    <option value="">blank</option>
-                    {YEARS.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <form onSubmit={handleSaveAvatar}>
+                  <div className="av-modal-preview">
+                    <div className="av-modal-ring">
+                      <UserAvatar
+                        name={displayName}
+                        avatarUrl={modalPreviewSrc}
+                        className="av-fill"
+                      />
+                    </div>
+                    <div className="av-modal-meta">
+                      <b>{displayName}</b>
+                      <span>
+                        {selectedFile
+                          ? `Selected image: ${selectedFile.name}`
+                          : modalPreviewSrc
+                            ? "Current profile photo"
+                            : "Showing first & last name initials"}
+                      </span>
+                    </div>
+                  </div>
 
-                <div className="pf-edit-field full">
-                  <label htmlFor="qe-bio">Bio</label>
-                  <textarea
-                    id="qe-bio"
-                    rows={2}
-                    maxLength={300}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Tell the community what you love building..."
-                  />
-                </div>
+                  <div className="av-modal-btns">
+                    <label htmlFor="avatar-file-input" className="av-upload-trigger">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 16V5M7.5 9L12 4.5 16.5 9M5 20h14" />
+                      </svg>
+                      <span>Choose Image</span>
+                      <input
+                        id="avatar-file-input"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleAvatarFileSelect}
+                        style={{ display: "none" }}
+                      />
+                    </label>
 
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-github">GitHub URL</label>
-                  <input
-                    id="qe-github"
-                    type="text"
-                    value={githubUrl}
-                    onChange={(e) => setGithubUrl(e.target.value)}
-                    placeholder="https://github.com/username"
-                  />
-                </div>
+                    <button
+                      type="button"
+                      className="av-remove-trigger"
+                      onClick={handleRemoveAvatar}
+                      disabled={avatarUploading}
+                    >
+                      Remove Photo (Use Initials)
+                    </button>
+                  </div>
 
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-linkedin">LinkedIn URL</label>
-                  <input
-                    id="qe-linkedin"
-                    type="text"
-                    value={linkedinUrl}
-                    onChange={(e) => setLinkedinUrl(e.target.value)}
-                    placeholder="https://linkedin.com/in/username"
-                  />
-                </div>
+                  <div className="pf-edit-field">
+                    <label htmlFor="av-url-input">Or Paste Image URL</label>
+                    <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                      <div className="prem-inp">
+                        <span className="prem-inp-ic" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+                          </svg>
+                        </span>
+                        <input
+                          id="av-url-input"
+                          type="text"
+                          value={avatarUrlInput}
+                          onChange={(e) => {
+                            setAvatarUrlInput(e.target.value);
+                            if (selectedFile) {
+                              setSelectedFile(null);
+                              if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
+                              setFilePreviewUrl(null);
+                            }
+                          }}
+                          placeholder="https://example.com/avatar.jpg"
+                        />
+                      </div>
+                    </BorderGlow>
+                  </div>
 
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-insta">Instagram URL</label>
-                  <input
-                    id="qe-insta"
-                    type="text"
-                    value={instagramUrl}
-                    onChange={(e) => setInstagramUrl(e.target.value)}
-                    placeholder="https://instagram.com/username"
-                  />
-                </div>
+                  {avatarModalError && (
+                    <p
+                      role="alert"
+                      style={{
+                        margin: "12px 0 0",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        color: "var(--red)",
+                      }}
+                    >
+                      {avatarModalError}
+                    </p>
+                  )}
 
-                <div className="pf-edit-field">
-                  <label htmlFor="qe-yt">YouTube URL</label>
-                  <input
-                    id="qe-yt"
-                    type="text"
-                    value={youtubeUrl}
-                    onChange={(e) => setYoutubeUrl(e.target.value)}
-                    placeholder="https://youtube.com/@channel"
-                  />
-                </div>
-
-                <div className="pf-edit-field full">
-                  <label htmlFor="qe-web">Website / Portfolio URL</label>
-                  <input
-                    id="qe-web"
-                    type="text"
-                    value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                    placeholder="https://yourportfolio.dev"
-                  />
-                </div>
-              </div>
-
-              {quickEditError && (
-                <p
-                  role="alert"
-                  style={{
-                    margin: "12px 0 0",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    color: "var(--red)",
-                  }}
-                >
-                  {quickEditError}
-                </p>
-              )}
-
-              <div className="pf-edit-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => setQuickEditOpen(false)}
-                  disabled={quickSaving}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn pri" disabled={quickSaving}>
-                  {quickSaving ? "Saving..." : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {projectModalOpen && (
-        <div
-          className="av-modal-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="project-modal-title"
-          onClick={() => {
-            if (!savingProject) setProjectModalOpen(false);
-          }}
-        >
-          <div className="av-modal" style={{ maxWidth: "500px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="av-modal-head">
-              <h3 id="project-modal-title">
-                {editingProjectId ? "Edit Featured Project" : "Add Featured Project"}
-              </h3>
-              <button
-                type="button"
-                className="av-modal-close"
-                onClick={() => setProjectModalOpen(false)}
-                disabled={savingProject}
-                aria-label="Close project modal"
-              >
-                ✕
-              </button>
+                  <div className="prem-modal-foot">
+                    <span className="prem-foot-hint">PNG, JPG, WEBP or GIF up to 5 MB</span>
+                    <div className="prem-foot-btns">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => setAvatarModalOpen(false)}
+                        disabled={avatarUploading}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn" disabled={avatarUploading}>
+                        {avatarUploading
+                          ? selectedFile
+                            ? "Uploading..."
+                            : "Saving..."
+                          : selectedFile
+                            ? "Upload & Save"
+                            : "Save Avatar"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </BorderGlow>
             </div>
+          </div>,
+          document.body
+        )}
 
-            <form onSubmit={handleSaveProject}>
-              <div className="pf-edit-grid">
-                <div className="pf-edit-field full">
-                  <label htmlFor="proj-title">Project Title</label>
-                  <input
-                    id="proj-title"
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={projectTitle}
-                    onChange={(e) => setProjectTitle(e.target.value)}
-                    placeholder="e.g. GDG Event Tracker"
-                  />
+      {quickEditOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="av-modal-scrim"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quick-edit-title"
+            onClick={() => {
+              if (!quickSaving) setQuickEditOpen(false);
+            }}
+          >
+            <div className="av-modal-shell" style={{ width: "100%", maxWidth: "650px" }} onClick={(e) => e.stopPropagation()}>
+              <BorderGlow
+                {...PROFILE_MODAL_GLOW}
+                className="av-modal prem-wide av-modal-glow"
+                style={{ padding: 0, overflow: "hidden", maxWidth: "650px" }}
+                contentStyle={{ padding: "24px 26px", maxHeight: "calc(100vh - 42px)", overflowY: "auto" }}
+              >
+                <div className="av-modal-head">
+                  <div className="av-modal-title-wrap">
+                    <span className="prem-eyebrow">
+                      <i />
+                      Developer Identity
+                    </span>
+                    <h3 id="quick-edit-title">Edit Profile Details</h3>
+                    <p className="av-modal-sub">
+                      Refine your campus identity, bio, and social links across GDG on Campus NSEC.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="av-modal-close"
+                    onClick={() => setQuickEditOpen(false)}
+                    disabled={quickSaving}
+                    aria-label="Close edit modal"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
                 </div>
 
-                <div className="pf-edit-field full">
-                  <label htmlFor="proj-desc">Short Description</label>
-                  <textarea
-                    id="proj-desc"
-                    rows={2}
-                    maxLength={220}
-                    value={projectDescription}
-                    onChange={(e) => setProjectDescription(e.target.value)}
-                    placeholder="What does this project do?"
-                  />
+                <form onSubmit={handleSaveQuickEdit}>
+                  <div className="prem-sec-head">
+                    <span className="mono">Identity &amp; Academics</span>
+                    <i className="rule" />
+                  </div>
+
+                  <div className="pf-edit-grid">
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-fullname">Name</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="user" />
+                          </span>
+                          <input
+                            id="qe-fullname"
+                            type="text"
+                            required
+                            value={fullName}
+                            onChange={(e) => setFullName(e.target.value)}
+                            placeholder="Your full name"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-headline">Headline</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="spark" />
+                          </span>
+                          <input
+                            id="qe-headline"
+                            type="text"
+                            value={headline}
+                            onChange={(e) => setHeadline(e.target.value)}
+                            placeholder="Full Stack Developer · Open Source"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-dept">Department / Branch</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <LiquidSelect
+                            id="qe-dept"
+                            value={department}
+                            placeholder="Not specified"
+                            options={[
+                              { value: "", label: "Not specified" },
+                              ...DEPARTMENTS.map((d) => ({ value: d, label: d })),
+                            ]}
+                            onChange={setDepartment}
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-year">College Year</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <LiquidSelect
+                            id="qe-year"
+                            value={collegeYear}
+                            placeholder="Not specified"
+                            options={[
+                              { value: "", label: "Not specified" },
+                              ...YEARS.map((y) => ({ value: y, label: y })),
+                            ]}
+                            onChange={setCollegeYear}
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field full">
+                      <div className="prem-label-row">
+                        <label htmlFor="qe-bio">Bio</label>
+                        <span className="prem-count">{bio.length} / 300</span>
+                      </div>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-textarea-wrap">
+                          <textarea
+                            id="qe-bio"
+                            rows={2}
+                            maxLength={300}
+                            value={bio}
+                            onChange={(e) => setBio(e.target.value)}
+                            placeholder="Tell the community what you love building..."
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+                  </div>
+
+                  <div className="prem-sec-head">
+                    <span className="mono">Social &amp; Portfolio Links</span>
+                    <i className="rule" />
+                    <span className="prem-xp-tag">+5 XP / link</span>
+                  </div>
+
+                  <div className="pf-edit-grid">
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-github">GitHub URL</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="github" />
+                          </span>
+                          <input
+                            id="qe-github"
+                            type="text"
+                            value={githubUrl}
+                            onChange={(e) => setGithubUrl(e.target.value)}
+                            placeholder="https://github.com/username"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-linkedin">LinkedIn URL</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="linkedin" />
+                          </span>
+                          <input
+                            id="qe-linkedin"
+                            type="text"
+                            value={linkedinUrl}
+                            onChange={(e) => setLinkedinUrl(e.target.value)}
+                            placeholder="https://linkedin.com/in/username"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-insta">Instagram URL</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="insta" />
+                          </span>
+                          <input
+                            id="qe-insta"
+                            type="text"
+                            value={instagramUrl}
+                            onChange={(e) => setInstagramUrl(e.target.value)}
+                            placeholder="https://instagram.com/username"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field">
+                      <label htmlFor="qe-yt">YouTube URL</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="youtube" />
+                          </span>
+                          <input
+                            id="qe-yt"
+                            type="text"
+                            value={youtubeUrl}
+                            onChange={(e) => setYoutubeUrl(e.target.value)}
+                            placeholder="https://youtube.com/@channel"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+
+                    <div className="pf-edit-field full">
+                      <label htmlFor="qe-web">Website / Portfolio URL</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="ext" />
+                          </span>
+                          <input
+                            id="qe-web"
+                            type="text"
+                            value={websiteUrl}
+                            onChange={(e) => setWebsiteUrl(e.target.value)}
+                            placeholder="https://yourportfolio.dev"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+                  </div>
+
+                  {quickEditError && (
+                    <p
+                      role="alert"
+                      style={{
+                        margin: "12px 0 0",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        color: "var(--red)",
+                      }}
+                    >
+                      {quickEditError}
+                    </p>
+                  )}
+
+                  <div className="prem-modal-foot">
+                    <span className="prem-foot-hint">Changes sync to your public GDG badge card</span>
+                    <div className="prem-foot-btns">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => setQuickEditOpen(false)}
+                        disabled={quickSaving}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn" disabled={quickSaving}>
+                        {quickSaving ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </BorderGlow>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {projectModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="av-modal-scrim"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-modal-title"
+            onClick={() => {
+              if (!savingProject) setProjectModalOpen(false);
+            }}
+          >
+            <div className="av-modal-shell" style={{ width: "100%", maxWidth: "520px" }} onClick={(e) => e.stopPropagation()}>
+              <BorderGlow
+                {...PROFILE_MODAL_GLOW}
+                className="av-modal av-modal-glow"
+                style={{ padding: 0, overflow: "hidden", maxWidth: "520px" }}
+                contentStyle={{ padding: "24px 26px", maxHeight: "calc(100vh - 42px)", overflowY: "auto" }}
+              >
+                <div className="av-modal-head">
+                  <div className="av-modal-title-wrap">
+                    <span className="prem-eyebrow">
+                      <i />
+                      Showcase
+                    </span>
+                    <h3 id="project-modal-title">
+                      {editingProjectId ? "Edit Featured Project" : "Add Featured Project"}
+                    </h3>
+                    <p className="av-modal-sub">
+                      Highlight your best build with live demo and repository links.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="av-modal-close"
+                    onClick={() => setProjectModalOpen(false)}
+                    disabled={savingProject}
+                    aria-label="Close project modal"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
                 </div>
 
-                <div className="pf-edit-field full">
-                  <label htmlFor="proj-live">Live Demo URL (Optional)</label>
-                  <input
-                    id="proj-live"
-                    type="text"
-                    value={projectLiveUrl}
-                    onChange={(e) => setProjectLiveUrl(e.target.value)}
-                    placeholder="https://your-demo.vercel.app"
-                  />
-                </div>
+                <form onSubmit={handleSaveProject}>
+                  <div className="pf-edit-grid">
+                    <div className="pf-edit-field full">
+                      <label htmlFor="proj-title">Project Title</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="code" />
+                          </span>
+                          <input
+                            id="proj-title"
+                            type="text"
+                            required
+                            maxLength={100}
+                            value={projectTitle}
+                            onChange={(e) => setProjectTitle(e.target.value)}
+                            placeholder="e.g. GDG Event Tracker"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
 
-                <div className="pf-edit-field full">
-                  <label htmlFor="proj-repo">Repository URL (Optional)</label>
-                  <input
-                    id="proj-repo"
-                    type="text"
-                    value={projectRepoUrl}
-                    onChange={(e) => setProjectRepoUrl(e.target.value)}
-                    placeholder="https://github.com/username/repo"
-                  />
-                </div>
-              </div>
+                    <div className="pf-edit-field full">
+                      <div className="prem-label-row">
+                        <label htmlFor="proj-desc">Short Description</label>
+                        <span className="prem-count">{projectDescription.length} / 220</span>
+                      </div>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-textarea-wrap">
+                          <textarea
+                            id="proj-desc"
+                            rows={2}
+                            maxLength={220}
+                            value={projectDescription}
+                            onChange={(e) => setProjectDescription(e.target.value)}
+                            placeholder="What does this project do?"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
 
-              {projectError && (
-                <p
-                  role="alert"
-                  style={{
-                    margin: "12px 0 0",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    color: "var(--red)",
-                  }}
-                >
-                  {projectError}
-                </p>
-              )}
+                    <div className="pf-edit-field full">
+                      <label htmlFor="proj-live">Live Demo URL (Optional)</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="ext" />
+                          </span>
+                          <input
+                            id="proj-live"
+                            type="text"
+                            value={projectLiveUrl}
+                            onChange={(e) => setProjectLiveUrl(e.target.value)}
+                            placeholder="https://your-demo.vercel.app"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
 
-              <div className="pf-edit-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => setProjectModalOpen(false)}
-                  disabled={savingProject}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn pri" disabled={savingProject}>
-                  {savingProject ? "Saving..." : editingProjectId ? "Save Project" : "Add Project"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                    <div className="pf-edit-field full">
+                      <label htmlFor="proj-repo">Repository URL (Optional)</label>
+                      <BorderGlow {...PROFILE_FIELD_GLOW} className="prem-inp-glow">
+                        <div className="prem-inp">
+                          <span className="prem-inp-ic" aria-hidden="true">
+                            <Icon name="github" />
+                          </span>
+                          <input
+                            id="proj-repo"
+                            type="text"
+                            value={projectRepoUrl}
+                            onChange={(e) => setProjectRepoUrl(e.target.value)}
+                            placeholder="https://github.com/username/repo"
+                          />
+                        </div>
+                      </BorderGlow>
+                    </div>
+                  </div>
+
+                  {projectError && (
+                    <p
+                      role="alert"
+                      style={{
+                        margin: "12px 0 0",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        color: "var(--red)",
+                      }}
+                    >
+                      {projectError}
+                    </p>
+                  )}
+
+                  <div className="prem-modal-foot">
+                    <div className="prem-foot-btns">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => setProjectModalOpen(false)}
+                        disabled={savingProject}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn" disabled={savingProject}>
+                        {savingProject ? "Saving..." : editingProjectId ? "Save Project" : "Add Project"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </BorderGlow>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

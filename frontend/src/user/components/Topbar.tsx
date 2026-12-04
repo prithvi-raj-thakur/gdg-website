@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import type { AuthUser } from "@/lib/auth";
+import { ProfileMenuDropdown } from "@/components/ProfileMenuDropdown";
 import { ROUTES } from "../data";
 import type { UserRoute } from "../types";
 import { Icon } from "./SvgSymbols";
@@ -18,6 +19,8 @@ interface TopbarProps {
   onThemeChange: (nextTheme: "light" | "dark", btn: HTMLButtonElement) => void;
   onBellClick: (btn: HTMLButtonElement) => void;
   onNavigateProfile: () => void;
+  onEditProfile: () => void;
+  onLogout: () => void;
 }
 
 export function Topbar({
@@ -30,11 +33,16 @@ export function Topbar({
   onThemeChange,
   onBellClick,
   onNavigateProfile,
+  onEditProfile,
+  onLogout,
 }: TopbarProps) {
   const thumbRef = useRef<HTMLSpanElement>(null);
   const lightBtnRef = useRef<HTMLButtonElement>(null);
   const searchBoxRef = useRef<HTMLLabelElement>(null);
+  const meBtnRef = useRef<HTMLButtonElement>(null);
   const firstThumbRef = useRef(true);
+  const [menuMounted, setMenuMounted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useLayoutEffect(() => {
     const thumb = thumbRef.current;
@@ -120,16 +128,41 @@ export function Topbar({
           <span className="dpulse" id="dpulse" style={{ display: notifEnabled ? "" : "none" }} />
           <span className="dot" id="bdot" style={{ display: notifEnabled ? "" : "none" }} />
         </button>
-        <button
-          type="button"
-          className="me"
-          aria-label="Account"
-          data-go="profile"
-          onClick={onNavigateProfile}
-        >
-          <UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} className="md" />
-          <Icon name="down" />
-        </button>
+        <div className="lg-me-wrap">
+          <button
+            ref={meBtnRef}
+            type="button"
+            className="me"
+            aria-label="Account"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              if (menuOpen) {
+                setMenuOpen(false);
+              } else {
+                setMenuMounted(true);
+                setMenuOpen(true);
+              }
+            }}
+          >
+            <UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} className="md" />
+            <Icon name="down" />
+          </button>
+
+          <ProfileMenuDropdown
+            open={menuOpen}
+            mounted={menuMounted}
+            displayName={user?.fullName || "Participant"}
+            subtitle={user?.email || "Student Member"}
+            avatar={<UserAvatar name={user?.fullName} avatarUrl={user?.avatarUrl} className="md" />}
+            anchorRef={meBtnRef}
+            onRequestClose={() => setMenuOpen(false)}
+            onFinishClose={() => setMenuMounted(false)}
+            onViewProfile={onNavigateProfile}
+            onEditProfile={onEditProfile}
+            onLogout={onLogout}
+          />
+        </div>
       </div>
     </header>
   );

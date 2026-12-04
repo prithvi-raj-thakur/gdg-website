@@ -516,7 +516,7 @@
             height: 48px;
             margin-bottom: 28px;
             position: relative;
-            z-index: 20;
+            z-index: 45;
         }
 
         .menu-btn {
@@ -2059,6 +2059,32 @@
             box-shadow: 0 0 0 4px var(--red-bg);
         }
 
+        .wiz-inp-glow .inp input,
+        .wiz-inp-glow .inp select,
+        .wiz-inp-glow .inp textarea,
+        .wiz-inp-glow .inp input:focus,
+        .wiz-inp-glow .inp select:focus,
+        .wiz-inp-glow .inp textarea:focus,
+        .fld.err .wiz-inp-glow .inp input,
+        .fld.err .wiz-inp-glow .inp select,
+        .fld.err .wiz-inp-glow .inp textarea {
+            border: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+
+        .wiz-drop-glow .drop2,
+        .wiz-drop-glow .drop2:hover,
+        .wiz-drop-glow .drop2.over {
+            border-color: transparent;
+            background: transparent;
+        }
+
+        .wiz-xp-glow .xpbox {
+            margin-top: 0;
+            border: 0;
+        }
+
         .fld .msg {
             display: none;
             font-size: 12px;
@@ -3477,6 +3503,17 @@
         .ev-edit-fld select:focus,
         .ev-edit-fld textarea:focus {
             border-color: var(--accent-line);
+        }
+
+        .ev-fld-glow input,
+        .ev-fld-glow select,
+        .ev-fld-glow textarea,
+        .ev-fld-glow input:focus,
+        .ev-fld-glow select:focus,
+        .ev-fld-glow textarea:focus {
+            border: 0;
+            background: transparent;
+            box-shadow: none;
         }
 
         .ev-edit-speakers {
