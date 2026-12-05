@@ -49,6 +49,12 @@ public class CommunityEvent {
     @Column(name = "google_form_url", length = 500)
     private String googleFormUrl;
 
+    @Column(name = "registration_deadline")
+    private Instant registrationDeadline;
+
+    @Column(name = "participant_limit")
+    private Integer participantLimit;
+
     @Column(name = "key_points", columnDefinition = "TEXT")
     private String keyPoints;
 

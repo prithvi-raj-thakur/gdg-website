@@ -22,6 +22,9 @@ export interface CoreEvent {
   category?: EventCategory;
   desc: string;
   googleFormUrl?: string;
+  registrationDeadline?: string;
+  participantLimit?: number;
+  registeredCount?: number;
   date: string;
   time: string;
   dur: string;
@@ -42,6 +45,8 @@ export interface EventDraft {
   category: EventCategory;
   desc: string;
   googleFormUrl: string;
+  registrationDeadline: string;
+  participantLimit: string;
   date: string;
   time: string;
   dur: string;

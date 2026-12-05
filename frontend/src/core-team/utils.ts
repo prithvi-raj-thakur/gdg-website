@@ -225,6 +225,13 @@ export function coreEventToPayload(ev: CoreEvent): CreateCommunityEventPayload {
     location: ev.venue.trim(),
     coverImage: ev.img || undefined,
     googleFormUrl: ev.googleFormUrl?.trim() || undefined,
+    registrationDeadline: ev.registrationDeadline?.trim()
+      ? new Date(`${ev.registrationDeadline.trim()}T23:59:59`).toISOString()
+      : undefined,
+    participantLimit:
+      ev.participantLimit && ev.participantLimit > 0
+        ? Math.floor(ev.participantLimit)
+        : undefined,
     keyPoints: ev.points.filter((p) => p.trim().length > 0),
     speakers: cleanedSpeakers,
     xpReward: Number(ev.xp),
@@ -246,6 +253,14 @@ export function apiEventToCoreEvent(item: CommunityEventItem): CoreEvent {
     role: (s.role || "").trim(),
   }));
 
+  const deadlineDt = item.registrationDeadline
+    ? new Date(item.registrationDeadline)
+    : null;
+  const deadlineStr =
+    deadlineDt && !Number.isNaN(deadlineDt.getTime())
+      ? `${deadlineDt.getFullYear()}-${("0" + (deadlineDt.getMonth() + 1)).slice(-2)}-${("0" + deadlineDt.getDate()).slice(-2)}`
+      : undefined;
+
   return {
     id: item.id,
     img: item.coverImage || "",
@@ -253,6 +268,12 @@ export function apiEventToCoreEvent(item: CommunityEventItem): CoreEvent {
     category: normalizeEventCategory(item.category),
     desc: item.description || "",
     googleFormUrl: item.googleFormUrl || undefined,
+    registrationDeadline: deadlineStr,
+    participantLimit:
+      typeof item.participantLimit === "number" && item.participantLimit > 0
+        ? item.participantLimit
+        : undefined,
+    registeredCount: item.registeredCount ?? 0,
     date: dateStr,
     time: item.eventTime || derivedTime,
     dur: item.duration || "1 hour",

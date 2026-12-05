@@ -77,8 +77,19 @@ export function DashboardView({
     achievements?.eventsAttendedCount ?? user?.eventsAttendedCount ?? 0;
   const certificatesCount = achievements?.certificatesCount ?? 0;
 
+  const [nowMs] = useState(() => Date.now());
   const upcomingEvent =
-    events?.events.find((e) => e.status.toUpperCase() === "UPCOMING") ?? null;
+    [...(events?.events ?? [])]
+      .filter((e) => {
+        if (e.status.toUpperCase() !== "UPCOMING") return false;
+        const ts = Date.parse(e.eventDate);
+        return Number.isNaN(ts) || ts >= nowMs;
+      })
+      .sort((a, b) => {
+        const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+        return tb - ta;
+      })[0] ?? null;
   const upcomingDate = upcomingEvent ? new Date(upcomingEvent.eventDate) : null;
   const validUpcomingDate =
     upcomingDate && !Number.isNaN(upcomingDate.getTime()) ? upcomingDate : null;

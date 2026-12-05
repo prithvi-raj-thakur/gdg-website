@@ -114,6 +114,10 @@ export interface UpdateCommunityEventPayload {
   duration?: string;
   eventMode?: string;
   location?: string;
+  registrationDeadline?: string;
+  clearRegistrationDeadline?: boolean;
+  participantLimit?: number;
+  clearParticipantLimit?: boolean;
   speakers?: Array<{ name: string; role: string }>;
 }
 
@@ -129,12 +133,16 @@ export interface CommunityEventItem {
   location: string | null;
   coverImage?: string | null;
   googleFormUrl?: string | null;
+  registrationDeadline?: string | null;
+  participantLimit?: number | null;
+  registeredCount?: number;
   keyPoints?: string[];
   speakers?: Array<{ name: string; role: string }>;
   announcements?: EventAnnouncementItem[];
   xpReward: number;
   status: string;
   coreTeamDomain?: string | null;
+  createdAt?: string | null;
   registered: boolean;
   attended: boolean;
   attendedAt: string | null;
@@ -151,6 +159,8 @@ export interface CreateCommunityEventPayload {
   location?: string;
   coverImage?: string;
   googleFormUrl?: string;
+  registrationDeadline?: string;
+  participantLimit?: number;
   keyPoints?: string[];
   speakers?: Array<{ name: string; role: string }>;
   xpReward: number;

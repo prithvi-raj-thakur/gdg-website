@@ -16,5 +16,10 @@ public interface EventRegistrationRepository extends JpaRepository<EventRegistra
     @Query("select r from EventRegistration r join fetch r.user where r.event.id = :eventId order by r.registeredAt asc")
     List<EventRegistration> findAllByEventIdWithUserOrderByRegisteredAtAsc(@Param("eventId") UUID eventId);
 
+    @Query("select r.event.id, count(r) from EventRegistration r group by r.event.id")
+    List<Object[]> countGroupedByEvent();
+
+    long countByEventId(UUID eventId);
+
     long countByUserIdAndAttendedTrue(UUID userId);
 }

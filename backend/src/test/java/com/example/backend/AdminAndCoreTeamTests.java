@@ -23,6 +23,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -141,6 +142,8 @@ class AdminAndCoreTeamTests {
                 "NSEC Auditorium",
                 null,
                 "https://forms.gle/test123",
+                java.time.Instant.now().plusSeconds(43200),
+                1,
                 List.of("Free swag", "Mentorship"),
                 List.of(),
                 50,
@@ -183,6 +186,8 @@ class AdminAndCoreTeamTests {
                 "Lab 2",
                 null,
                 null,
+                null,
+                null,
                 List.of(),
                 List.of(),
                 40,
@@ -210,10 +215,15 @@ class AdminAndCoreTeamTests {
                 null,
                 "Hybrid",
                 "Main Seminar Hall",
+                null,
+                null,
+                1,
+                null,
                 List.of(new EventController.SpeakerDto("Dr. Ananya Roy", "GDE AI"))
             )
         ).getBody();
         assertNotNull(updatedEv);
+        assertEquals(1, updatedEv.participantLimit());
         assertEquals("16:30", updatedEv.eventTime());
         assertEquals("Main Seminar Hall", updatedEv.location());
         assertEquals(1, updatedEv.speakers().size());
@@ -256,6 +266,26 @@ class AdminAndCoreTeamTests {
         assertEquals("3rd Year", participants.get(0).collegeYear());
         assertEquals("sayanghosh", participants.get(0).githubUsername());
         assertEquals("https://linkedin.com/in/sayanghosh", participants.get(0).linkedinUrl());
+
+        // Second participant blocked when participantLimit is reached
+        AppUser p2 = new AppUser();
+        p2.setFullName("Rohan Das");
+        p2.setEmail("rohan.das@nsec.ac.in");
+        p2.setRole(UserRole.PARTICIPANT);
+        p2.setEmailVerified(true);
+        p2.setAgreedCodeOfConduct(true);
+        p2 = userRepository.save(p2);
+        Authentication p2Auth = new UsernamePasswordAuthenticationToken(
+            new JwtService.JwtUserClaims(p2.getId(), p2.getEmail(), UserRole.PARTICIPANT),
+            null,
+            List.of(new SimpleGrantedAuthority("ROLE_PARTICIPANT"))
+        );
+        UUID fullEventId = createdEv.getBody().id();
+        ApiException fullEx = assertThrows(
+            ApiException.class,
+            () -> eventController.register(p2Auth, fullEventId)
+        );
+        assertEquals("EVENT_FULL", fullEx.getCode());
 
         var afterDelAnn = eventController.deleteAnnouncement(
             coreAuth,

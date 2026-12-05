@@ -145,6 +145,8 @@ function CreateEventWizardInner({
       draft.name ||
       draft.desc ||
       draft.googleFormUrl ||
+      draft.registrationDeadline ||
+      draft.participantLimit ||
       draft.date ||
       draft.time ||
       draft.venue ||
@@ -430,6 +432,18 @@ function CreateEventWizardInner({
         } else {
           nextErrs.formUrl = false;
         }
+        const rawLimit = currentDraft.participantLimit.trim();
+        if (rawLimit) {
+          const n = Number(rawLimit);
+          if (!Number.isInteger(n) || n < 1) {
+            bad.push("participantLimit");
+            nextErrs.participantLimit = true;
+          } else {
+            nextErrs.participantLimit = false;
+          }
+        } else {
+          nextErrs.participantLimit = false;
+        }
       }
       if (s === 1) {
         const pastDate = Boolean(currentDraft.date && currentDraft.date < todayIso());
@@ -592,6 +606,9 @@ function CreateEventWizardInner({
         : `https://${rawFormUrl}`
       : "";
 
+    const rawLimit = draft.participantLimit.trim();
+    const parsedLimit = rawLimit ? Math.floor(Number(rawLimit)) : undefined;
+
     const newEv: CoreEvent = {
       id: uid(),
       img: draft.img,
@@ -599,6 +616,8 @@ function CreateEventWizardInner({
       category: draft.category,
       desc: draft.desc.trim(),
       googleFormUrl: normalizedFormUrl || undefined,
+      registrationDeadline: draft.registrationDeadline.trim() || undefined,
+      participantLimit: parsedLimit && parsedLimit > 0 ? parsedLimit : undefined,
       date: draft.date,
       time: draft.time,
       dur: draft.dur,
@@ -821,6 +840,24 @@ function CreateEventWizardInner({
       "Google Form",
       draft.googleFormUrl.trim() || "None (optional)",
       "link",
+      "ind",
+      0,
+    ],
+    [
+      "Last registration date",
+      draft.registrationDeadline.trim()
+        ? fmtDate(draft.registrationDeadline.trim())
+        : "No deadline (optional)",
+      "cal",
+      "ind",
+      0,
+    ],
+    [
+      "Participants limit",
+      draft.participantLimit.trim()
+        ? `${nf(Number(draft.participantLimit))} seats`
+        : "Unlimited (optional)",
+      "users",
       "ind",
       0,
     ],
@@ -1175,6 +1212,97 @@ function CreateEventWizardInner({
                       </div>
                     </BorderGlow>
                     <span className="msg">Enter a valid http:// or https:// Google Form URL.</span>
+                  </div>
+
+                  <div className="fld half" data-f="regDeadline">
+                    <label>
+                      Last registration date <small>optional</small>
+                    </label>
+                    <BorderGlow {...wizFieldGlow(false)} className="wiz-inp-glow">
+                      <div className="inp">
+                        <LiquidDatePicker
+                          id="regDeadlineIn"
+                          min={todayIso()}
+                          value={draft.registrationDeadline}
+                          placeholder="No deadline"
+                          onChange={(v) =>
+                            setDraft((prev) => ({ ...prev, registrationDeadline: v }))
+                          }
+                        />
+                      </div>
+                    </BorderGlow>
+                  </div>
+
+                  <div
+                    className={`fld half${errors.participantLimit ? " err" : ""}`}
+                    data-f="participantLimit"
+                  >
+                    <label>
+                      Total participants limit <small>optional</small>
+                    </label>
+                    <BorderGlow
+                      {...wizFieldGlow(Boolean(errors.participantLimit))}
+                      className="wiz-inp-glow"
+                    >
+                      <div className="inp">
+                        <Icon name="users" />
+                        <input
+                          data-k="participantLimit"
+                          type="number"
+                          min={1}
+                          max={100000}
+                          step={1}
+                          placeholder="Unlimited"
+                          value={draft.participantLimit}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraft((prev) => ({ ...prev, participantLimit: v }));
+                            clearErr("participantLimit");
+                          }}
+                        />
+                        <div className="wiz-stepper">
+                          <button
+                            type="button"
+                            className="wiz-step-btn"
+                            aria-label="Decrease participant limit"
+                            onClick={() => {
+                              const cur = Number(draft.participantLimit);
+                              const next =
+                                !draft.participantLimit.trim() || Number.isNaN(cur)
+                                  ? 1
+                                  : Math.max(1, cur - 1);
+                              setDraft((prev) => ({
+                                ...prev,
+                                participantLimit: String(next),
+                              }));
+                              clearErr("participantLimit");
+                            }}
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            className="wiz-step-btn"
+                            aria-label="Increase participant limit"
+                            onClick={() => {
+                              const cur = Number(draft.participantLimit);
+                              const next =
+                                !draft.participantLimit.trim() || Number.isNaN(cur)
+                                  ? 10
+                                  : Math.min(100000, cur + 1);
+                              setDraft((prev) => ({
+                                ...prev,
+                                participantLimit: String(next),
+                              }));
+                              clearErr("participantLimit");
+                            }}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </BorderGlow>
+                    <span className="msg">Enter a whole number of 1 or more.</span>
                   </div>
                 </div>
               </div>

@@ -70,6 +70,32 @@ function looksLikeUrl(v?: string | null): boolean {
   return Boolean(v && /^https?:\/\//i.test(v.trim()));
 }
 
+function isEventUpcoming(e: CommunityEventItem): boolean {
+  if (e.status.toUpperCase() !== "UPCOMING") return false;
+  const ts = Date.parse(e.eventDate);
+  if (!Number.isNaN(ts) && ts < Date.now()) return false;
+  return true;
+}
+
+function getRegistrationBlockReason(e: CommunityEventItem): "closed" | "full" | null {
+  if (e.attended || e.registered) return null;
+  if (!isEventUpcoming(e)) return "closed";
+  if (e.registrationDeadline) {
+    const dl = new Date(e.registrationDeadline);
+    if (!Number.isNaN(dl.getTime()) && Date.now() > dl.getTime()) {
+      return "closed";
+    }
+  }
+  if (
+    typeof e.participantLimit === "number" &&
+    e.participantLimit > 0 &&
+    (e.registeredCount ?? 0) >= e.participantLimit
+  ) {
+    return "full";
+  }
+  return null;
+}
+
 export function EventsView({
   active,
   evTab,
@@ -100,17 +126,29 @@ export function EventsView({
   };
 
   const allEvents = eventsData?.events ?? [];
-  const upcomingEvents = allEvents.filter(
-    (e) => e.status.toUpperCase() === "UPCOMING"
-  );
-  const featured = upcomingEvents[0] ?? null;
+  const upcomingEvents = allEvents.filter(isEventUpcoming);
+  const featured =
+    [...upcomingEvents].sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return tb - ta;
+    })[0] ?? null;
   const featuredDate = featured ? formatDateParts(featured.eventDate) : null;
   const detailEvent =
     activeDetailId ? allEvents.find((e) => e.id === activeDetailId) ?? null : null;
 
   const handleRegisterClick = (ev: CommunityEventItem) => {
     if (ev.attended) return;
-    const isUpcoming = ev.status.toUpperCase() === "UPCOMING";
+    const blockReason = getRegistrationBlockReason(ev);
+    if (blockReason === "closed") {
+      onToast("The registration deadline for this event has passed.");
+      return;
+    }
+    if (blockReason === "full") {
+      onToast("This event has reached its total participant limit.");
+      return;
+    }
+    const isUpcoming = isEventUpcoming(ev);
     const willRegister = !ev.registered && isUpcoming;
     onToggleReg(ev);
     if (willRegister && ev.googleFormUrl) {
@@ -119,11 +157,11 @@ export function EventsView({
   };
 
   const list = allEvents.filter((e) => {
-    const status = e.status.toUpperCase();
-    if (evTab === "up") return status === "UPCOMING";
+    const upcoming = isEventUpcoming(e);
+    if (evTab === "up") return upcoming;
     if (evTab === "my") return e.registered || e.attended;
-    if (evTab === "past") return status !== "UPCOMING";
-    return status === "UPCOMING";
+    if (evTab === "past") return !upcoming;
+    return upcoming;
   });
 
   const bounceBtn = (el: HTMLElement | null) => {
@@ -187,9 +225,7 @@ export function EventsView({
   ) : null;
 
   if (activeDetailId) {
-    const isDetailUpcoming = detailEvent
-      ? detailEvent.status.toUpperCase() === "UPCOMING"
-      : false;
+    const isDetailUpcoming = detailEvent ? isEventUpcoming(detailEvent) : false;
     const detailDate = detailEvent ? formatDateParts(detailEvent.eventDate) : null;
 
     return (
@@ -232,23 +268,31 @@ export function EventsView({
                     Attended
                   </button>
                 ) : isDetailUpcoming ? (
-                  <button
-                    type="button"
-                    className={`btn${detailEvent.registered ? " done" : ""}`}
-                    onClick={() => handleRegisterClick(detailEvent)}
-                  >
-                    {detailEvent.registered ? (
-                      <>
-                        <Icon name="check" />
-                        Registered
-                      </>
-                    ) : (
-                      <>
-                        Register Now
-                        <Icon name="arrow" />
-                      </>
-                    )}
-                  </button>
+                  getRegistrationBlockReason(detailEvent) ? (
+                    <button type="button" className="btn ghost" disabled>
+                      {getRegistrationBlockReason(detailEvent) === "full"
+                        ? "Event Full"
+                        : "Registration Closed"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`btn${detailEvent.registered ? " done" : ""}`}
+                      onClick={() => handleRegisterClick(detailEvent)}
+                    >
+                      {detailEvent.registered ? (
+                        <>
+                          <Icon name="check" />
+                          Registered
+                        </>
+                      ) : (
+                        <>
+                          Register Now
+                          <Icon name="arrow" />
+                        </>
+                      )}
+                    </button>
+                  )
                 ) : (
                   <button type="button" className="btn ghost" disabled>
                     Closed
@@ -316,6 +360,21 @@ export function EventsView({
                           <b>{detailEvent.location || "Campus / TBA"}</b>
                         )}
                       </div>
+                      {detailEvent.registrationDeadline ? (
+                        <div className="ev-page-kv-item">
+                          <span>Last Registration Date</span>
+                          <b>{formatDateParts(detailEvent.registrationDeadline).full}</b>
+                        </div>
+                      ) : null}
+                      {detailEvent.participantLimit ? (
+                        <div className="ev-page-kv-item">
+                          <span>Participants Limit</span>
+                          <b>
+                            {detailEvent.registeredCount ?? 0} /{" "}
+                            {detailEvent.participantLimit} registered
+                          </b>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -365,23 +424,31 @@ export function EventsView({
                       Attended
                     </button>
                   ) : isDetailUpcoming ? (
-                    <button
-                      type="button"
-                      className={`btn block${detailEvent.registered ? " done" : ""}`}
-                      onClick={() => handleRegisterClick(detailEvent)}
-                    >
-                      {detailEvent.registered ? (
-                        <>
-                          <Icon name="check" />
-                          Registered
-                        </>
-                      ) : (
-                        <>
-                          Register Now
-                          <Icon name="arrow" />
-                        </>
-                      )}
-                    </button>
+                    getRegistrationBlockReason(detailEvent) ? (
+                      <button type="button" className="btn ghost block" disabled>
+                        {getRegistrationBlockReason(detailEvent) === "full"
+                          ? "Event Full"
+                          : "Registration Closed"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`btn block${detailEvent.registered ? " done" : ""}`}
+                        onClick={() => handleRegisterClick(detailEvent)}
+                      >
+                        {detailEvent.registered ? (
+                          <>
+                            <Icon name="check" />
+                            Registered
+                          </>
+                        ) : (
+                          <>
+                            Register Now
+                            <Icon name="arrow" />
+                          </>
+                        )}
+                      </button>
+                    )
                   ) : (
                     <button type="button" className="btn ghost block" disabled>
                       Registration Closed
@@ -530,29 +597,37 @@ export function EventsView({
                   ) : null}
                 </div>
                 <div className="feat-actions" data-s>
-                  <button
-                    type="button"
-                    className={`btn${featured.registered ? " done" : ""}`}
-                    id="regBwg"
-                    data-reg={featured.id}
-                    onClick={() => handleRegisterClick(featured)}
-                  >
-                    {featured.attended ? (
-                      <>
-                        <Icon name="check" />
-                        Attended
-                      </>
-                    ) : featured.registered ? (
-                      <>
-                        <Icon name="check" />
-                        Registered
-                      </>
-                    ) : (
-                      <>
-                        Register Now <Icon name="arrow" />
-                      </>
-                    )}
-                  </button>
+                  {getRegistrationBlockReason(featured) ? (
+                    <button type="button" className="btn ghost" disabled id="regBwg">
+                      {getRegistrationBlockReason(featured) === "full"
+                        ? "Event Full"
+                        : "Registration Closed"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`btn${featured.registered ? " done" : ""}`}
+                      id="regBwg"
+                      data-reg={featured.id}
+                      onClick={() => handleRegisterClick(featured)}
+                    >
+                      {featured.attended ? (
+                        <>
+                          <Icon name="check" />
+                          Attended
+                        </>
+                      ) : featured.registered ? (
+                        <>
+                          <Icon name="check" />
+                          Registered
+                        </>
+                      ) : (
+                        <>
+                          Register Now <Icon name="arrow" />
+                        </>
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn ghost"
@@ -621,7 +696,7 @@ export function EventsView({
             ) : list.length ? (
               list.map((e) => {
                 const { icon, color } = categoryIcon(e.category || "Workshop");
-                const isUpcoming = e.status.toUpperCase() === "UPCOMING";
+                const isUpcoming = isEventUpcoming(e);
                 const dt = formatDateParts(e.eventDate).full;
                 const timeLabel = formatEventTimeLabel(e.eventTime);
                 return (
@@ -688,28 +763,41 @@ export function EventsView({
                           Attended
                         </button>
                       ) : isUpcoming ? (
-                        <button
-                          type="button"
-                          className={`btn sm${e.registered ? " done" : ""}`}
-                          data-reg={e.id}
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            handleRegisterClick(e);
-                            bounceBtn(ev.currentTarget);
-                          }}
-                        >
-                          {e.registered ? (
-                            <>
-                              <Icon name="check" />
-                              Registered
-                            </>
-                          ) : (
-                            <>
-                              Register
-                              <Icon name="arrow" />
-                            </>
-                          )}
-                        </button>
+                        getRegistrationBlockReason(e) ? (
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            disabled
+                            onClick={(ev) => ev.stopPropagation()}
+                          >
+                            {getRegistrationBlockReason(e) === "full"
+                              ? "Full"
+                              : "Closed"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn sm${e.registered ? " done" : ""}`}
+                            data-reg={e.id}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              handleRegisterClick(e);
+                              bounceBtn(ev.currentTarget);
+                            }}
+                          >
+                            {e.registered ? (
+                              <>
+                                <Icon name="check" />
+                                Registered
+                              </>
+                            ) : (
+                              <>
+                                Register
+                                <Icon name="arrow" />
+                              </>
+                            )}
+                          </button>
+                        )
                       ) : (
                         <button
                           type="button"

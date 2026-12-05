@@ -3609,6 +3609,33 @@
             word-break: break-all;
         }
 
+        .wiz-stepper {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex: none;
+        }
+
+        .wiz-step-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            border: 1px solid var(--line-2);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 15px;
+            font-weight: 600;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            transition: background-color .15s, border-color .15s;
+        }
+
+        .wiz-step-btn:hover {
+            background: var(--surface-2);
+            border-color: var(--accent-line);
+        }
+
         @media (max-width: 640px) {
             .ev-edit-row2,
             .ev-edit-spk-row {

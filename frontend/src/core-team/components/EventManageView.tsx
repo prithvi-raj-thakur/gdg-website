@@ -60,6 +60,10 @@ export function EventManageView({
   const [time, setTime] = useState(event.time);
   const [mode, setMode] = useState<EventMode>(event.mode);
   const [location, setLocation] = useState(event.venue);
+  const [regDeadline, setRegDeadline] = useState(event.registrationDeadline || "");
+  const [participantLimit, setParticipantLimit] = useState(
+    event.participantLimit ? String(event.participantLimit) : ""
+  );
   const [speakers, setSpeakers] = useState<SpeakerEntry[]>(() =>
     event.speakers && event.speakers.length
       ? event.speakers.map((s) => ({ name: s.name, role: s.role }))
@@ -133,6 +137,13 @@ export function EventManageView({
       .map((s) => ({ name: s.name.trim(), role: s.role.trim() }))
       .filter((s) => s.name || s.role);
 
+    const trimmedLimit = participantLimit.trim();
+    const parsedLimit = trimmedLimit ? Math.floor(Number(trimmedLimit)) : undefined;
+    if (trimmedLimit && (!Number.isInteger(Number(trimmedLimit)) || Number(trimmedLimit) < 1)) {
+      onToast("Participant limit must be 1 or more.");
+      return;
+    }
+
     setSavingEdit(true);
     try {
       const updatedDto = await updateCommunityEvent(event.id, {
@@ -140,6 +151,12 @@ export function EventManageView({
         eventTime: time || undefined,
         eventMode: mode,
         location: location.trim(),
+        registrationDeadline: regDeadline.trim()
+          ? new Date(`${regDeadline.trim()}T23:59:59`).toISOString()
+          : undefined,
+        clearRegistrationDeadline: !regDeadline.trim(),
+        participantLimit: parsedLimit,
+        clearParticipantLimit: !trimmedLimit,
         speakers: cleanedSpeakers,
       });
       onEventUpdated(apiEventToCoreEvent(updatedDto));
@@ -286,6 +303,34 @@ export function EventManageView({
                         : "e.g. NSEC Auditorium"
                     }
                     onChange={(e) => setLocation(e.target.value)}
+                  />
+                </BorderGlow>
+              </div>
+            </div>
+
+            <div className="ev-edit-row2">
+              <div className="ev-edit-fld">
+                <label>Last Registration Date (optional)</label>
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <LiquidDatePicker
+                    value={regDeadline}
+                    placeholder="No deadline"
+                    onChange={setRegDeadline}
+                    triggerStyle={{ padding: "10px 12px" }}
+                  />
+                </BorderGlow>
+              </div>
+              <div className="ev-edit-fld">
+                <label>Total Participants Limit (optional)</label>
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step={1}
+                    placeholder="Unlimited"
+                    value={participantLimit}
+                    onChange={(e) => setParticipantLimit(e.target.value)}
                   />
                 </BorderGlow>
               </div>

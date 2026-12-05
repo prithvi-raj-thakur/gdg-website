@@ -107,6 +107,8 @@ export function createBlankDraft(): EventDraft {
     category: "Workshop",
     desc: "",
     googleFormUrl: "",
+    registrationDeadline: "",
+    participantLimit: "",
     date: "",
     time: "",
     dur: "1 hour",

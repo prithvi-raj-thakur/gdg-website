@@ -68,6 +68,10 @@ public class EventController {
         @Size(max = 40) String duration,
         @Size(max = 30) String eventMode,
         @Size(max = 140) String location,
+        Instant registrationDeadline,
+        Boolean clearRegistrationDeadline,
+        @Min(value = 1, message = "Participant limit must be at least 1.") Integer participantLimit,
+        Boolean clearParticipantLimit,
         List<SpeakerDto> speakers
     ) {}
 
@@ -89,12 +93,16 @@ public class EventController {
         String location,
         String coverImage,
         String googleFormUrl,
+        Instant registrationDeadline,
+        Integer participantLimit,
+        long registeredCount,
         List<String> keyPoints,
         List<SpeakerDto> speakers,
         List<EventAnnouncementDto> announcements,
         int xpReward,
         String status,
         String coreTeamDomain,
+        Instant createdAt,
         boolean registered,
         boolean attended,
         Instant attendedAt
@@ -137,6 +145,11 @@ public class EventController {
 
         @Size(max = 500)
         String googleFormUrl,
+
+        Instant registrationDeadline,
+
+        @Min(value = 1, message = "Participant limit must be at least 1.")
+        Integer participantLimit,
 
         List<String> keyPoints,
 
@@ -183,9 +196,15 @@ public class EventController {
         }
         Map<UUID, EventRegistration> regByEventId = registrationRepository.findAllByUserId(userId).stream()
             .collect(Collectors.toMap(r -> r.getEvent().getId(), Function.identity(), (a, b) -> a));
+        Map<UUID, Long> countsByEventId = registrationRepository.countGroupedByEvent().stream()
+            .collect(Collectors.toMap(
+                row -> (UUID) row[0],
+                row -> ((Number) row[1]).longValue(),
+                Long::sum
+            ));
 
         List<EventItemDto> items = events.stream()
-            .map(ev -> toDto(ev, regByEventId.get(ev.getId())))
+            .map(ev -> toDto(ev, regByEventId.get(ev.getId()), countsByEventId.getOrDefault(ev.getId(), 0L)))
             .toList();
 
         long upcomingCount = items.stream()
@@ -217,6 +236,8 @@ public class EventController {
         event.setLocation(blankToNull(request.location()));
         event.setCoverImage(blankToNull(request.coverImage()));
         event.setGoogleFormUrl(sanitizeFormUrl(request.googleFormUrl()));
+        event.setRegistrationDeadline(request.registrationDeadline());
+        event.setParticipantLimit(request.participantLimit());
         event.setXpReward(Math.max(0, request.xpReward()));
         event.setCreatedByUserId(host.getId());
         event.setCoreTeamDomain(blankToNull(host.getCoreTeamDomain()));
@@ -238,7 +259,7 @@ public class EventController {
         event.setSpeakersJson(cleanSpeakers.isEmpty() ? null : MAPPER.writeValueAsString(cleanSpeakers));
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null, 0L));
     }
 
     @GetMapping("/{eventId}/participants")
@@ -307,13 +328,23 @@ public class EventController {
         if (request.location() != null) {
             event.setLocation(blankToNull(request.location()));
         }
+        if (Boolean.TRUE.equals(request.clearRegistrationDeadline())) {
+            event.setRegistrationDeadline(null);
+        } else if (request.registrationDeadline() != null) {
+            event.setRegistrationDeadline(request.registrationDeadline());
+        }
+        if (Boolean.TRUE.equals(request.clearParticipantLimit())) {
+            event.setParticipantLimit(null);
+        } else if (request.participantLimit() != null) {
+            event.setParticipantLimit(request.participantLimit());
+        }
         if (request.speakers() != null) {
             List<SpeakerDto> cleanSpeakers = sanitizeSpeakers(request.speakers());
             event.setSpeakersJson(cleanSpeakers.isEmpty() ? null : MAPPER.writeValueAsString(cleanSpeakers));
         }
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.ok(toDto(saved, null));
+        return ResponseEntity.ok(toDto(saved, null, registrationRepository.countByEventId(eventId)));
     }
 
     @PostMapping("/{eventId}/announcements")
@@ -336,7 +367,9 @@ public class EventController {
         event.setAnnouncementsJson(MAPPER.writeValueAsString(list));
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null));
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+            toDto(saved, null, registrationRepository.countByEventId(eventId))
+        );
     }
 
     @DeleteMapping("/{eventId}/announcements/{announcementId}")
@@ -356,7 +389,7 @@ public class EventController {
         event.setAnnouncementsJson(next.isEmpty() ? null : MAPPER.writeValueAsString(next));
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.ok(toDto(saved, null));
+        return ResponseEntity.ok(toDto(saved, null, registrationRepository.countByEventId(eventId)));
     }
 
     @DeleteMapping("/{eventId}")
@@ -386,6 +419,21 @@ public class EventController {
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "User session invalid."));
 
         registrationRepository.findByUserIdAndEventId(userId, eventId).orElseGet(() -> {
+            if (event.getRegistrationDeadline() != null && Instant.now().isAfter(event.getRegistrationDeadline())) {
+                throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "REGISTRATION_CLOSED",
+                    "The registration deadline for this event has passed."
+                );
+            }
+            if (event.getParticipantLimit() != null
+                && registrationRepository.countByEventId(eventId) >= event.getParticipantLimit()) {
+                throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "EVENT_FULL",
+                    "This event has reached its total participant limit."
+                );
+            }
             EventRegistration reg = new EventRegistration();
             reg.setUser(user);
             reg.setEvent(event);
@@ -461,7 +509,10 @@ public class EventController {
             .toList();
     }
 
-    private static EventItemDto toDto(CommunityEvent ev, EventRegistration reg) {
+    private static EventItemDto toDto(CommunityEvent ev, EventRegistration reg, long registeredCount) {
+        String effectiveStatus = (ev.getEventDate() != null && ev.getEventDate().isBefore(Instant.now()))
+            ? "PAST"
+            : ("PAST".equalsIgnoreCase(ev.getStatus()) ? "PAST" : "UPCOMING");
         return new EventItemDto(
             ev.getId(),
             ev.getTitle(),
@@ -474,12 +525,16 @@ public class EventController {
             ev.getLocation(),
             ev.getCoverImage(),
             ev.getGoogleFormUrl(),
+            ev.getRegistrationDeadline(),
+            ev.getParticipantLimit(),
+            registeredCount,
             parseStringList(ev.getKeyPoints()),
             parseSpeakers(ev.getSpeakersJson()),
             parseAnnouncements(ev.getAnnouncementsJson()),
             ev.getXpReward(),
-            ev.getStatus(),
+            effectiveStatus,
             ev.getCoreTeamDomain(),
+            ev.getCreatedAt(),
             reg != null,
             reg != null && reg.isAttended(),
             reg != null ? reg.getAttendedAt() : null
