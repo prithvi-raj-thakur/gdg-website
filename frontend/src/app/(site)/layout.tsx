@@ -9,10 +9,10 @@ export default function SiteLayout({
 }) {
   return (
     <>
-      <link rel="stylesheet" href="/style.css" />
+      <link rel="stylesheet" href="/style.css?v=12" />
       <ClientInit />
       {children}
-      <Script src="/gdg.js" strategy="afterInteractive" />
+      <Script src="/gdg.js?v=6" strategy="afterInteractive" />
     </>
   );
 }

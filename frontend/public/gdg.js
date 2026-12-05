@@ -48,12 +48,10 @@ const NL=chars.filter((_,i)=>TEXT[i]!==' ').length||1;
 // art: [grid, cell] cell 0 TL 1 TR 2 BL 3 BR
 const cardsEl=$('cards');
 const cards=cardsEl?CARD_IDS.map((id,i)=>{const d=document.createElement('div');d.className='card';d.style.backgroundImage=`url("${UQ(id,560,740)}"),${SCN(i)}`;cardsEl.appendChild(d);return d}):[];
-const chipEl=$('chip');if(chipEl)chipEl.style.backgroundImage=`url("${UQ(CHIP_ID,160,160)}"),linear-gradient(135deg,#FDE293,#FBBC04)`;
+const chipEl=$('chip');if(chipEl)chipEl.style.backgroundImage='url("/nsec-campus.png")';
 
-/* ---------- sky ---------- */
-[$('snap1'),$('snap2')].forEach((s,i)=>{if(s&&s.firstChild)s.firstChild.style.backgroundImage=`url("${UQ(SNAP_IDS[i],300,320)}"),${SCN(i+4)}`});
-const snaps=[$('snap1'),$('snap2')].filter(Boolean);
-const plateEl=$('plate');if(plateEl)plateEl.style.backgroundImage=`url("${UQ(SKY_ID,1800,1200)}"),${SKYSCN()}`;
+/* ---------- campus showcase ---------- */
+const plateEl=$('plate');if(plateEl)plateEl.style.backgroundImage='url("/nsec-campus.png")';
 
 /* ---------- manifesto track ---------- */
 const track=$('track');
@@ -310,39 +308,39 @@ function render(time){
   c.style.opacity=pose[4];
   c.style.transform=`translate(${pose[0]}px,${pose[1]}px) rotate(${pose[2]}deg) scale(${pose[3]})`;
  });
- // sky panel grows from centre, but only after the card wheel has finished and settled
+ // campus photo grows directly from the inline chip between "campus" and "to"
  const arcDone=pRot>=1&&cardLag<3;
  const skyTarget=arcDone||RM?pSkyRaw:0;
  skyP+= (skyTarget-skyP)*(Math.abs(skyTarget-skyP)<.002?1:1-Math.pow(1-.09,FDT/16.67));
  const pSky=skyP;
  const sky=$('product');
+ const pZoom=pZoomRaw*inv(.9,1,skyP);
  if(sky){
   if(pSky>0){
    sky.style.visibility='visible';
-   const w0=mob?.42:.17,h0=mob?.16:.2,cyo=mob?-.06:-.12;
-   const ww=lerp(w0,1,pSky),hh=lerp(h0,1,pSky),oy=lerp(cyo,0,pSky);
-   const insX=(1-ww)/2*100,insT=((1-hh)/2+oy)*100,insB=((1-hh)/2-oy)*100;
-   sky.style.clipPath=`inset(${insT}% ${insX}% ${insB}% ${insX}% round ${lerp(14,0,pSky)}px)`;
+   let insT0=18,insR0=42,insB0=72,insL0=42;
+   const stEl=$('stage');
+   if(chipEl&&stEl){
+    const cr=chipEl.getBoundingClientRect(),sr=stEl.getBoundingClientRect();
+    if(sr.width>0&&sr.height>0){
+     insT0=clamp((cr.top-sr.top)/sr.height*100,0,90);
+     insB0=clamp((sr.bottom-cr.bottom)/sr.height*100,0,90);
+     insL0=clamp((cr.left-sr.left)/sr.width*100,0,90);
+     insR0=clamp((sr.right-cr.right)/sr.width*100,0,90);
+    }
+   }
+   const insT=lerp(insT0,0,pSky),insR=lerp(insR0,0,pSky),insB=lerp(insB0,0,pSky),insL=lerp(insL0,0,pSky);
+   sky.style.clipPath=`inset(${insT}% ${insR}% ${insB}% ${insL}% round ${lerp(12,0,pSky)}px)`;
    sky.style.transform='translate(-50%,-50%)';
-   const plate=$('plate');if(plate)plate.style.transform=`scale(${lerp(1.18,1,pSky)})`;
+   const plate=$('plate');
+   if(plate)plate.style.transform=`scale(${lerp(1.12,1,pSky)*(1+pZoom*0.18)})`;
   }else{sky.style.visibility='hidden'}
  }
  if(pSky>=1&&!skyShown){skyShown=true;skyT=time}
  const tt=skyShown?(time-skyT)/1000:-1;
  skyWords.forEach((w,i)=>{const d=i<3?i*.12:.45+(i-3)*.12;const q=eOut(inv(d,d+.6,tt));w.style.opacity=q;w.style.transform=`translateY(${(1-q)*.3}em)`;w.style.filter=`blur(${(1-q)*6}px)`});
- // camera: gentle scroll yaw, then zoom into lens
- const bob=Math.sin(time/1000*1.6)*6*n;
- const pZoom=pZoomRaw*inv(.9,1,skyP);
- const yaw=lerp(-10,10,eInOut(pCam));
- const zs=1+pZoom*pZoom*28;
- const cam=$('cam');
- if(cam){
-  cam.style.transformOrigin='52% 47%';
-  cam.style.transform=`translate(-50%,-50%) translateY(${bob*(1-pZoom)}px) perspective(900px) rotateY(${yaw}deg) scale(${zs*lerp(.5,1,pSky)})`;
- }
  const blackout=$('blackout');
  if(blackout)blackout.style.opacity=inv(.45,.85,pZoom);
- const so=clamp(inv(.7,1,skyP)*(1-inv(0,.18,pZoom)),0,1);snaps.forEach(e=>{if(e)e.style.opacity=so});
  try{sections(time,y,p)}catch(e){console.warn('sections err:',e)}
  // manifesto
  if(man&&track){
@@ -509,7 +507,7 @@ addEventListener('wheel',e=>{if(menuOpen){e.preventDefault();return}if(!smooth||
 addEventListener('scroll',()=>{if(Math.abs(scrollY-ty)>2&&!smoothScrolling)ty=scrollY;});
 let smoothScrolling=false;
 addEventListener('keydown',()=>{ty=scrollY});
-document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{const id=a.getAttribute('href').slice(1);if(!id)return;let y;
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{if(window.__gdgGsapMenu&&a.closest('#mmenu'))return;const id=a.getAttribute('href').slice(1);if(!id)return;let y;
  if(id==='top')y=0;else if(id==='process')y=story.offsetTop+(story.offsetHeight-innerHeight)*.2;else if(id==='product')y=story.offsetTop+(story.offsetHeight-innerHeight)*.74;else if(id==='manifesto')y=man.offsetTop;
  else{const el=$(id);if(!el)return;y=el.getBoundingClientRect().top+scrollY+(id==='events'?Hh*.05:0)}
  e.preventDefault();closeMenu();ty=y;scrollTo({top:y,behavior:RM?'auto':'smooth'});}));
@@ -518,8 +516,8 @@ let rT;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size()
 let menuOpen=false;
 const burger=$('burger'),mmenu=$('mmenu');
 function setMenu(o){menuOpen=o;document.body.classList.toggle('menu-open',o);document.documentElement.style.overflow=o?'hidden':'';if(burger){burger.setAttribute('aria-expanded',o);burger.setAttribute('aria-label',o?'Close menu':'Open menu');}if(mmenu)mmenu.setAttribute('aria-hidden',!o)}
-function closeMenu(){if(menuOpen)setMenu(false)}
-if(burger)burger.addEventListener('click',()=>setMenu(!menuOpen));
+function closeMenu(){if(window.__gdgCloseMenu){window.__gdgCloseMenu();return}if(menuOpen)setMenu(false)}
+if(burger)burger.addEventListener('click',()=>{if(window.__gdgToggleMenu){window.__gdgToggleMenu();return}setMenu(!menuOpen)});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
 if(RM){
  // static end states

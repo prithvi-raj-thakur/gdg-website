@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>GDG on Campus NSEC · Footer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+
+    <style>
+        /* ============ GDG NSEC FOOTER — all styles live here ============ */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%
+        }
+
+        body {
+            margin: 0;
+            background: #0a0a0b;
+            font-family: "Space Grotesk", system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased
+        }
+
+        /* demo spacer so the footer can be previewed alone — delete when pasting into the site */
+        .demo-spacer {
+            height: 40vh;
+            display: grid;
+            place-items: center;
+            color: #ffffff40;
+            font: 500 12px/1 "JetBrains Mono", monospace;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            background: #0a0a0b
+        }
+
+        .gdg-footer {
+            --bg: #0a0a0b;
+            --blue: #4285F4;
+            --red: #EA4335;
+            --yellow: #FBBC04;
+            --green: #34A853;
+            --text: #fff;
+            --muted: rgba(255, 255, 255, .6);
+            --dim: rgba(255, 255, 255, .42);
+            --line: rgba(255, 255, 255, .1);
+            --pad: clamp(20px, 4vw, 56px);
+            --mono: "JetBrains Mono", ui-monospace, monospace;
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            color: var(--text);
+            background: var(--bg);
+            padding-top: clamp(56px, 9vh, 104px);
+            display: flex;
+            flex-direction: column;
+            gap: clamp(48px, 8vw, 96px);
+        }
+
+        .gdg-footer a {
+            color: inherit;
+            text-decoration: none
+        }
+
+        .gdg-footer ul {
+            list-style: none;
+            margin: 0;
+            padding: 0
+        }
+
+        .gdg-footer p {
+            margin: 0
+        }
+
+        /* ambient Google-colour glow, follows pointer subtly */
+        .gf-glow {
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            overflow: hidden
+        }
+
+        .gf-glow i {
+            position: absolute;
+            width: 46vmax;
+            height: 46vmax;
+            border-radius: 50%;
+            filter: blur(110px);
+            opacity: .14;
+            will-change: transform
+        }
+
+        .gf-glow i:nth-child(1) {
+            background: var(--blue);
+            left: -14vmax;
+            top: -18vmax
+        }
+
+        .gf-glow i:nth-child(2) {
+            background: var(--red);
+            right: -16vmax;
+            top: 6vmax;
+            opacity: .09
+        }
+
+        .gf-glow i:nth-child(3) {
+            background: var(--green);
+            left: 30%;
+            bottom: -30vmax;
+            opacity: .10
+        }
+
+        .gf-grain {
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            opacity: .5;
+            background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+            background-size: 72px 72px;
+            -webkit-mask-image: radial-gradient(70% 60% at 50% 0%, #000 0%, transparent 75%);
+            mask-image: radial-gradient(70% 60% at 50% 0%, #000 0%, transparent 75%);
+            opacity: .18
+        }
+
+        /* ---------- layout grid ---------- */
+        .gf-grid {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            column-gap: clamp(16px, 2vw, 32px);
+            row-gap: 56px;
+            padding-inline: var(--pad);
+            align-items: start;
+            max-width: 1680px;
+            width: 100%;
+            margin-inline: auto;
+        }
+
+        .gf-brand {
+            grid-column: span 4;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+            min-width: 0
+        }
+
+        .gf-nav {
+            grid-column: 5 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 40px clamp(16px, 2vw, 32px);
+            min-width: 0
+        }
+
+        /* ---------- brand block ---------- */
+        .gf-eyebrow {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font: 500 11px/1 var(--mono);
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--dim)
+        }
+
+        .gf-dots {
+            display: inline-flex;
+            gap: 5px
+        }
+
+        .gf-dots i {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: block
+        }
+
+        .gf-dots i:nth-child(1) {
+            background: var(--blue)
+        }
+
+        .gf-dots i:nth-child(2) {
+            background: var(--red)
+        }
+
+        .gf-dots i:nth-child(3) {
+            background: var(--yellow)
+        }
+
+        .gf-dots i:nth-child(4) {
+            background: var(--green)
+        }
+
+        .gf-tagline {
+            font-size: clamp(1.5rem, 2.1vw, 2.2rem);
+            line-height: 1.14;
+            font-weight: 300;
+            letter-spacing: -.02em;
+            max-width: 15em
+        }
+
+        .gf-tagline b {
+            font-weight: 500;
+            background: linear-gradient(90deg, var(--blue), var(--red) 40%, var(--yellow) 70%, var(--green));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            background-size: 200% 100%;
+            animation: gf-shift 8s linear infinite
+        }
+
+        @keyframes gf-shift {
+            to {
+                background-position: -200% 0
+            }
+        }
+
+        .gf-mail {
+            position: relative;
+            align-self: flex-start;
+            font-size: clamp(1.05rem, 1.4vw, 1.4rem);
+            font-weight: 300;
+            color: var(--blue);
+            padding-bottom: 4px;
+            overflow-wrap: anywhere
+        }
+
+        .gf-mail::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 1px;
+            width: 100%;
+            background: currentColor;
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-mail:hover::after,
+        .gf-mail:focus-visible::after {
+            transform: scaleX(1);
+            transform-origin: left
+        }
+
+        /* primary CTA — animated gradient ring */
+        .gf-cta {
+            position: relative;
+            align-self: flex-start;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 22px 14px 24px;
+            border-radius: 999px;
+            font-size: 15px;
+            font-weight: 500;
+            color: #fff;
+            background: #111113;
+            isolation: isolate;
+            overflow: hidden;
+            transition: transform .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-cta::before {
+            content: "";
+            position: absolute;
+            inset: -2px;
+            z-index: -2;
+            border-radius: inherit;
+            background: conic-gradient(from var(--a, 0deg), var(--blue), var(--red), var(--yellow), var(--green), var(--blue));
+            animation: gf-spin 5s linear infinite
+        }
+
+        .gf-cta::after {
+            content: "";
+            position: absolute;
+            inset: 1.5px;
+            z-index: -1;
+            border-radius: inherit;
+            background: #111113;
+            transition: background .4s
+        }
+
+        .gf-cta:hover::after {
+            background: #18181c
+        }
+
+        .gf-cta svg {
+            width: 16px;
+            height: 16px;
+            transition: transform .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-cta:hover svg {
+            transform: translateX(5px) rotate(-45deg)
+        }
+
+        @property --a {
+            syntax: "<angle>";
+            inherits: false;
+            initial-value: 0deg
+        }
+
+        @keyframes gf-spin {
+            to {
+                --a: 360deg
+            }
+        }
+
+        /* socials */
+        .gf-social {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px
+        }
+
+        .gf-social a {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            border: 1px solid var(--line);
+            background: rgba(255, 255, 255, .03);
+            color: #fff;
+            position: relative;
+            overflow: hidden;
+            transition: border-color .4s, color .4s, background .4s;
+            will-change: transform
+        }
+
+        .gf-social a::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: var(--c);
+            transform: translateY(101%);
+            transition: transform .5s cubic-bezier(.22, 1, .36, 1);
+            z-index: 0
+        }
+
+        .gf-social a:hover::before,
+        .gf-social a:focus-visible::before {
+            transform: translateY(0)
+        }
+
+        .gf-social a:hover,
+        .gf-social a:focus-visible {
+            border-color: var(--c);
+            color: #0a0a0b
+        }
+
+        .gf-social svg {
+            width: 19px;
+            height: 19px;
+            position: relative;
+            z-index: 1;
+            fill: currentColor
+        }
+
+        .gf-loc {
+            font: 400 13px/1.5 var(--mono);
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--muted);
+            max-width: 26em
+        }
+
+        /* ---------- live IST clock ---------- */
+        .gf-clock {
+            width: min(100%, 300px);
+            padding: 16px 18px 14px;
+            border-radius: 20px;
+            position: relative;
+            background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015));
+            border: 1px solid var(--line);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 20px 40px -20px rgba(0, 0, 0, .8);
+            overflow: hidden
+        }
+
+        .gf-clock::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(120% 70% at 30% -10%, rgba(66, 133, 244, .28), transparent 60%);
+            pointer-events: none
+        }
+
+        .gf-clock-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font: 500 10.5px/1 var(--mono);
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--dim);
+            position: relative
+        }
+
+        .gf-live {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px
+        }
+
+        .gf-live i {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 0 0 rgba(52, 168, 83, .7);
+            animation: gf-ping 2s infinite
+        }
+
+        @keyframes gf-ping {
+            70% {
+                box-shadow: 0 0 0 8px rgba(52, 168, 83, 0)
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(52, 168, 83, 0)
+            }
+        }
+
+        .gf-time {
+            position: relative;
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+            margin-top: 14px;
+            font-family: var(--mono);
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            line-height: 1
+        }
+
+        .gf-time .hm {
+            font-size: clamp(2.2rem, 3.2vw, 2.9rem);
+            letter-spacing: -.03em
+        }
+
+        .gf-time .colon {
+            display: inline-block;
+            animation: gf-blink 1s steps(1) infinite;
+            color: var(--blue)
+        }
+
+        @keyframes gf-blink {
+            50% {
+                opacity: .15
+            }
+        }
+
+        .gf-time .sec {
+            font-size: 1.25rem;
+            color: var(--muted);
+            display: inline-block;
+            min-width: 1.6ch
+        }
+
+        .gf-time .ap {
+            font-size: .8rem;
+            color: var(--yellow);
+            margin-left: auto;
+            letter-spacing: .08em
+        }
+
+        .gf-date {
+            position: relative;
+            margin-top: 10px;
+            font: 400 11px/1 var(--mono);
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            color: var(--muted)
+        }
+
+        .gf-bar {
+            position: relative;
+            margin-top: 14px;
+            height: 2px;
+            border-radius: 2px;
+            background: var(--line);
+            overflow: hidden
+        }
+
+        .gf-bar i {
+            position: absolute;
+            inset: 0;
+            transform-origin: left;
+            transform: scaleX(0);
+            background: linear-gradient(90deg, var(--blue), var(--red), var(--yellow), var(--green))
+        }
+
+        /* ---------- link columns ---------- */
+        .gf-col {
+            min-width: 0
+        }
+
+        .gf-col h3 {
+            margin: 0;
+            font: 500 11px/1 var(--mono);
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--dim);
+            display: flex;
+            align-items: center;
+            gap: 10px
+        }
+
+        .gf-col h3::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--c)
+        }
+
+        .gf-col ul {
+            margin-top: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px
+        }
+
+        .gf-col a {
+            --c: inherit;
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 0;
+            padding: 4px 0;
+            font-size: 15px;
+            line-height: 1.35;
+            font-weight: 300;
+            color: rgba(255, 255, 255, .85);
+            transition: color .35s, transform .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-col a::before {
+            content: "";
+            width: 0;
+            height: 1px;
+            background: var(--c);
+            margin-right: 0;
+            transition: width .5s cubic-bezier(.22, 1, .36, 1), margin .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-col a:hover,
+        .gf-col a:focus-visible {
+            color: var(--c)
+        }
+
+        .gf-col a:hover::before,
+        .gf-col a:focus-visible::before {
+            width: 14px;
+            margin-right: 9px
+        }
+
+        .gf-col .new {
+            margin-left: 8px;
+            font: 500 9px/1 var(--mono);
+            letter-spacing: .08em;
+            padding: 3px 6px;
+            border-radius: 99px;
+            background: rgba(251, 188, 4, .14);
+            color: var(--yellow);
+            text-transform: uppercase
+        }
+
+        .gf-col:nth-child(1) {
+            --c: var(--blue)
+        }
+
+        .gf-col:nth-child(2) {
+            --c: var(--red)
+        }
+
+        .gf-col:nth-child(3) {
+            --c: var(--yellow)
+        }
+
+        .gf-col:nth-child(4) {
+            --c: var(--green)
+        }
+
+        .gf-col a:hover,
+        .gf-col a:focus-visible {
+            color: var(--c)
+        }
+
+        /* ---------- marquee ---------- */
+        .gf-marquee {
+            border-block: 1px solid var(--line);
+            overflow: hidden;
+            white-space: nowrap;
+            padding: 16px 0;
+            position: relative;
+            -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)
+        }
+
+        .gf-track {
+            display: inline-flex;
+            gap: 0;
+            will-change: transform
+        }
+
+        .gf-track span {
+            display: inline-flex;
+            align-items: center;
+            gap: 28px;
+            padding-right: 28px;
+            font: 500 clamp(.8rem, 1vw, .95rem)/1 var(--mono);
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            color: var(--muted)
+        }
+
+        .gf-track em {
+            font-style: normal;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block
+        }
+
+        .gf-track em:nth-of-type(4n+1) {
+            background: var(--blue)
+        }
+
+        .gf-track em:nth-of-type(4n+2) {
+            background: var(--red)
+        }
+
+        .gf-track em:nth-of-type(4n+3) {
+            background: var(--yellow)
+        }
+
+        .gf-track em:nth-of-type(4n+4) {
+            background: var(--green)
+        }
+
+        /* ---------- legal bar ---------- */
+        .gf-bottom {
+            display: flex;
+            flex-direction: column;
+            gap: 0
+        }
+
+        .gf-legal {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px 32px;
+            flex-wrap: wrap;
+            padding: 18px var(--pad) 14px;
+            max-width: 1680px;
+            width: 100%;
+            margin-inline: auto;
+            font: 400 13px/1.4 var(--mono);
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--muted)
+        }
+
+        .gf-legal nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 26px;
+            align-items: center
+        }
+
+        .gf-legal a {
+            position: relative;
+            transition: color .3s
+        }
+
+        .gf-legal a::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -3px;
+            height: 1px;
+            background: var(--blue);
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform .45s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-legal a:hover,
+        .gf-legal a:focus-visible {
+            color: #fff
+        }
+
+        .gf-legal a:hover::after,
+        .gf-legal a:focus-visible::after {
+            transform: scaleX(1);
+            transform-origin: left
+        }
+
+        .gf-hint {
+            color: var(--dim);
+            font-size: 12px
+        }
+
+        .gf-top {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            background: none;
+            border: 0;
+            color: inherit;
+            font: inherit;
+            letter-spacing: inherit;
+            text-transform: inherit;
+            padding: 0
+        }
+
+        .gf-top span {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            display: grid;
+            place-items: center;
+            transition: background .4s, border-color .4s, transform .5s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        .gf-top svg {
+            width: 13px;
+            height: 13px;
+            stroke: #fff;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round
+        }
+
+        .gf-top:hover span,
+        .gf-top:focus-visible span {
+            background: var(--blue);
+            border-color: var(--blue);
+            transform: translateY(-4px)
+        }
+
+        /* ---------- giant wordmark ---------- */
+        .gf-wm-wrap {
+            padding-inline: clamp(12px, 2vw, 28px);
+            overflow: hidden
+        }
+
+        .gf-wm {
+            position: relative;
+            display: block;
+            text-align: center;
+            font-weight: 700;
+            letter-spacing: -.045em;
+            line-height: .8;
+            font-size: 17vw;
+            white-space: nowrap;
+            user-select: none;
+            -webkit-user-select: none;
+            padding: .04em 0 .1em;
+            cursor: default;
+            --mx: 50%;
+            --my: 50%;
+            --r: 0px
+        }
+
+        .gf-wm .base {
+            display: inline-block;
+            color: transparent;
+            -webkit-text-stroke: 1.5px rgba(255, 255, 255, .16)
+        }
+
+        .gf-wm .base span {
+            display: inline-block;
+            will-change: transform
+        }
+
+        .gf-wm .fx {
+            position: absolute;
+            inset: 0;
+            display: block;
+            padding: inherit;
+            color: transparent;
+            pointer-events: none;
+            background: radial-gradient(circle var(--r) at var(--mx) var(--my), var(--blue) 0%, var(--red) 32%, var(--yellow) 58%, var(--green) 80%, transparent 100%);
+            -webkit-background-clip: text;
+            background-clip: text
+        }
+
+        .gf-wm .fx2 {
+            position: absolute;
+            inset: 0;
+            display: block;
+            padding: inherit;
+            color: transparent;
+            pointer-events: none;
+            opacity: .55;
+            background: linear-gradient(100deg, var(--blue) 0%, var(--red) 33%, var(--yellow) 66%, var(--green) 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-mask-image: radial-gradient(circle calc(var(--r)*1.9) at var(--mx) var(--my), #000 0%, transparent 100%);
+            mask-image: radial-gradient(circle calc(var(--r)*1.9) at var(--mx) var(--my), #000 0%, transparent 100%)
+        }
+
+        /* ---------- a11y + states ---------- */
+        .gdg-footer :focus-visible {
+            outline: 2px solid var(--blue);
+            outline-offset: 4px;
+            border-radius: 6px
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap
+        }
+
+        .js [data-gf] {
+            visibility: hidden
+        }
+
+        /* ---------- responsive ---------- */
+        @media (max-width:1180px) {
+            .gf-brand {
+                grid-column: 1 / -1;
+                display: grid;
+                grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+                gap: 24px 40px;
+                align-items: start
+            }
+
+            .gf-brand .gf-eyebrow,
+            .gf-brand .gf-tagline {
+                grid-column: 1
+            }
+
+            .gf-clock {
+                grid-column: 2;
+                grid-row: 1 / span 4;
+                justify-self: end;
+                width: min(100%, 320px)
+            }
+
+            .gf-nav {
+                grid-column: 1 / -1
+            }
+        }
+
+        @media (max-width:820px) {
+            .gf-nav {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 40px 24px
+            }
+
+            .gf-brand {
+                display: flex
+            }
+
+            .gf-clock {
+                width: min(100%, 320px)
+            }
+        }
+
+        @media (max-width:640px) {
+            .gdg-footer {
+                padding-top: 48px;
+                gap: 44px
+            }
+
+            .gf-brand {
+                align-items: center;
+                text-align: center
+            }
+
+            .gf-brand>* {
+                align-self: center !important
+            }
+
+            .gf-eyebrow {
+                justify-content: center
+            }
+
+            .gf-social {
+                justify-content: center
+            }
+
+            .gf-nav {
+                gap: 36px 16px
+            }
+
+            .gf-col h3 {
+                font-size: 10.5px
+            }
+
+            .gf-col a {
+                font-size: 14.5px;
+                padding: 6px 0
+            }
+
+            .gf-legal {
+                flex-direction: column;
+                text-align: center;
+                font-size: 10.5px;
+                gap: 14px
+            }
+
+            .gf-legal nav {
+                justify-content: center;
+                gap: 8px 18px
+            }
+
+            .gf-hint {
+                display: none
+            }
+
+            .gf-wm .base {
+                -webkit-text-stroke-width: 1px
+            }
+        }
+
+        @media (max-width:360px) {
+            .gf-nav {
+                grid-template-columns: 1fr
+            }
+        }
+
+        @media (hover:none) {
+            .gf-hint {
+                display: none
+            }
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+
+            .gf-tagline b,
+            .gf-cta::before,
+            .gf-live i,
+            .gf-time .colon {
+                animation: none
+            }
+
+            .js [data-gf] {
+                visibility: visible
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="demo-spacer">↓ scroll — footer preview ↓</div>
+
+    <footer class="gdg-footer" id="gdg-footer" aria-label="Site footer">
+        <div class="gf-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="gf-grain" aria-hidden="true"></div>
+
+        <div class="gf-grid">
+            <!-- brand -->
+            <div class="gf-brand">
+                <p class="gf-eyebrow" data-gf><span class="gf-dots"
+                        aria-hidden="true"><i></i><i></i><i></i><i></i></span>Google Developer Group · On Campus</p>
+
+                <p class="gf-tagline" data-gf>Learn, build and <b>grow together</b> — the developer community of NSEC,
+                    Kolkata.</p>
+
+                <a class="gf-mail" data-gf href="mailto:gdg.nsec@gmail.com">gdg.nsec@gmail.com</a>
+
+                <a class="gf-cta" data-gf href="#join">Join the chapter
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                </a>
+
+                <ul class="gf-social" aria-label="Social links">
+                    <li data-gf><a href="https://www.linkedin.com/" target="_blank" rel="noopener noreferrer"
+                            aria-label="LinkedIn" style="--c:#4285F4"><svg viewBox="0 0 24 24">
+                                <path
+                                    d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4v11.5H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1v5.85h-4v-5.19c0-1.24-.02-2.83-1.73-2.83-1.73 0-2 1.35-2 2.74v5.28h-4z" />
+                            </svg></a></li>
+                    <li data-gf><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer"
+                            aria-label="Instagram" style="--c:#EA4335"><svg viewBox="0 0 24 24">
+                                <path
+                                    d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.25-3.25a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5z" />
+                            </svg></a></li>
+                    <li data-gf><a href="https://github.com/" target="_blank" rel="noopener noreferrer"
+                            aria-label="GitHub" style="--c:#FBBC04"><svg viewBox="0 0 24 24">
+                                <path
+                                    d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z" />
+                            </svg></a></li>
+                    <li data-gf><a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer"
+                            aria-label="YouTube" style="--c:#34A853"><svg viewBox="0 0 24 24">
+                                <path
+                                    d="M22.54 6.42a2.78 2.78 0 0 0-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46A2.78 2.78 0 0 0 1.46 6.42 29 29 0 0 0 1 12a29 29 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 1.96C5.12 20 12 20 12 20s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.95-1.96A29 29 0 0 0 23 12a29 29 0 0 0-.46-5.58zM9.75 15.02V8.98L15.5 12z" />
+                            </svg></a></li>
+                </ul>
+
+                <p class="gf-loc" data-gf>Netaji Subhash Engineering College, Garia, Kolkata, India</p>
+
+                <div class="gf-clock" data-gf role="timer" aria-label="Current time in Kolkata">
+                    <div class="gf-clock-top"><span>Kolkata · IST</span><span class="gf-live"><i></i>Live</span></div>
+                    <div class="gf-time" aria-hidden="true">
+                        <span class="hm"><span id="gf-h">--</span><span class="colon">:</span><span
+                                id="gf-m">--</span></span>
+                        <span class="sec" id="gf-s">--</span>
+                        <span class="ap" id="gf-ap">--</span>
+                    </div>
+                    <div class="gf-date" id="gf-date">—</div>
+                    <div class="gf-bar" aria-hidden="true"><i id="gf-bar"></i></div>
+                </div>
+            </div>
+
+            <!-- links -->
+            <nav class="gf-nav" aria-label="Footer">
+                <div class="gf-col">
+                    <h3 data-gf>Explore</h3>
+                    <ul>
+                        <li data-gf><a href="#home">Home</a></li>
+                        <li data-gf><a href="#about">About GDG NSEC</a></li>
+                        <li data-gf><a href="#events">Events</a></li>
+                        <li data-gf><a href="#team">Core team</a></li>
+                        <li data-gf><a href="#gallery">Gallery</a></li>
+                        <li data-gf><a href="#blog">Blog</a></li>
+                    </ul>
+                </div>
+                <div class="gf-col">
+                    <h3 data-gf>Community</h3>
+                    <ul>
+                        <li data-gf><a href="#dashboard">Member dashboard</a></li>
+                        <li data-gf><a href="#leaderboard">Leaderboard <span class="new">Live</span></a></li>
+                        <li data-gf><a href="#achievements">Achievements</a></li>
+                        <li data-gf><a href="#certificates">Certificates</a></li>
+                        <li data-gf><a href="#swag">Redeem swag</a></li>
+                        <li data-gf><a href="#join">Become a member</a></li>
+                    </ul>
+                </div>
+                <div class="gf-col">
+                    <h3 data-gf>Tracks</h3>
+                    <ul>
+                        <li data-gf><a href="#web">Web development</a></li>
+                        <li data-gf><a href="#android">Android &amp; Flutter</a></li>
+                        <li data-gf><a href="#cloud">Cloud &amp; DevOps</a></li>
+                        <li data-gf><a href="#ai">AI / ML</a></li>
+                        <li data-gf><a href="#design">UI / UX design</a></li>
+                        <li data-gf><a href="#dsa">Competitive coding</a></li>
+                    </ul>
+                </div>
+                <div class="gf-col">
+                    <h3 data-gf>Chapter</h3>
+                    <ul>
+                        <li data-gf><a href="#faqs">FAQs</a></li>
+                        <li data-gf><a href="#contact">Contact us</a></li>
+                        <li data-gf><a href="#sponsor">Partner with us</a></li>
+                        <li data-gf><a href="https://developers.google.com/community/gdg" target="_blank"
+                                rel="noopener noreferrer">GDG global</a></li>
+                        <li data-gf><a href="https://gdg.community.dev/" target="_blank" rel="noopener noreferrer">GDG
+                                community</a></li>
+                    </ul>
+                </div>
+            </nav>
+        </div>
+
+        <!-- marquee -->
+        <div class="gf-marquee" aria-hidden="true">
+            <div class="gf-track" id="gf-track">
+                <span>Learn <em></em> Build <em></em> Share <em></em> Grow <em></em> Code <em></em> Connect <em></em>
+                    Ship <em></em></span>
+            </div>
+        </div>
+
+        <div class="gf-bottom">
+            <div class="gf-legal" data-gf>
+                <p>© <span id="gf-year">2026</span> GDG on Campus NSEC. All rights reserved.</p>
+                <p class="gf-hint">move your cursor over the logo</p>
+                <nav aria-label="Legal">
+                    <a href="#privacy">Privacy policy</a>
+                    <a href="#terms">Terms of use</a>
+                    <a href="#conduct">Code of conduct</a>
+                    <button class="gf-top" id="gf-top" type="button" aria-label="Back to top">Top <span><svg
+                                viewBox="0 0 24 24">
+                                <path d="M12 19V5M5 12l7-7 7 7" />
+                            </svg></span></button>
+                </nav>
+            </div>
+
+            <div class="gf-wm-wrap">
+                <div class="gf-wm" id="gf-wm" aria-hidden="true">
+                    <span class="base" id="gf-base"></span>
+                    <span class="fx2">GDG NSEC</span>
+                    <span class="fx">GDG NSEC</span>
+                </div>
+                <span class="sr-only">GDG on Campus NSEC</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+    <script>
+        (function () {
+            var root = document.documentElement, footer = document.getElementById('gdg-footer');
+            var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var hasGSAP = !!window.gsap;
+            if (hasGSAP && !reduce) root.classList.add('js');
+
+            /* year */
+            document.getElementById('gf-year').textContent = new Date().getFullYear();
+
+            /* build the wordmark letters */
+            var base = document.getElementById('gf-base'), word = 'GDG NSEC';
+            word.split('').forEach(function (ch) {
+                var s = document.createElement('span'); s.textContent = ch === ' ' ? ' ' : ch; base.appendChild(s);
+            });
+
+            /* marquee: clone enough copies to loop seamlessly */
+            var track = document.getElementById('gf-track'), first = track.firstElementChild;
+            var need = Math.ceil((window.innerWidth * 2) / Math.max(first.offsetWidth, 1)) + 1;
+            for (var i = 0; i < need; i++) track.appendChild(first.cloneNode(true));
+
+            /* IST clock (Asia/Kolkata) */
+            var H = document.getElementById('gf-h'), M = document.getElementById('gf-m'), S = document.getElementById('gf-s'),
+                AP = document.getElementById('gf-ap'), D = document.getElementById('gf-date'), B = document.getElementById('gf-bar');
+            var fmt = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+            var lastS = '';
+            function tick() {
+                var p = {}; fmt.formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value });
+                H.textContent = p.hour; M.textContent = p.minute; AP.textContent = (p.dayPeriod || '').toUpperCase();
+                D.textContent = p.weekday + ' · ' + p.day + ' ' + p.month + ' ' + p.year;
+                if (p.second !== lastS) {
+                    S.textContent = p.second; lastS = p.second;
+                    if (hasGSAP && !reduce) {
+                        gsap.fromTo(S, { y: -6, opacity: .2 }, { y: 0, opacity: 1, duration: .35, ease: 'power3.out', overwrite: true });
+                        gsap.to(B, { scaleX: (+p.second + 1) / 60, duration: .9, ease: 'power1.out', overwrite: true });
+                    } else B.style.transform = 'scaleX(' + ((+p.second + 1) / 60) + ')';
+                }
+            }
+            tick(); setInterval(tick, 250);
+
+            /* back to top */
+            document.getElementById('gf-top').addEventListener('click', function () {
+                window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+            });
+
+            function fitStatic() {
+                var wm = document.getElementById('gf-wm'), bs = document.getElementById('gf-base');
+                var avail = wm.parentNode.clientWidth - parseFloat(getComputedStyle(wm.parentNode).paddingInline || 0) * 2;
+                wm.style.fontSize = '100px'; wm.style.fontSize = Math.min(100 * avail / (bs.getBoundingClientRect().width || 1) * .985, 420) + 'px';
+            }
+            if (!hasGSAP || reduce) { /* static fallback: wordmark glow sits at centre */
+                var w0 = document.getElementById('gf-wm'); w0.style.setProperty('--r', '260px');
+                fitStatic(); window.addEventListener('resize', fitStatic);
+                if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStatic);
+                return;
+            }
+            gsap.registerPlugin(ScrollTrigger);
+
+            /* ----- entrance: staggered reveal on scroll ----- */
+            var items = gsap.utils.toArray('[data-gf]');
+            gsap.set(items, { visibility: 'visible', opacity: 0, y: 34 });
+            ScrollTrigger.batch(items, {
+                start: 'top 94%', once: true,
+                onEnter: function (b) { gsap.to(b, { opacity: 1, y: 0, duration: 1, ease: 'expo.out', stagger: .06, overwrite: true }) }
+            });
+            /* if the footer is already in view on load (short pages), make sure nothing stays hidden */
+            ScrollTrigger.addEventListener('refresh', function () { });
+            window.addEventListener('load', function () { ScrollTrigger.refresh() });
+
+            /* ----- wordmark: letters rise from a mask, then spotlight fades in ----- */
+            var wm = document.getElementById('gf-wm'), letters = base.children;
+            var fx = wm.querySelectorAll('.fx,.fx2');
+            gsap.set(letters, { yPercent: 110, rotate: 6 });
+            gsap.set(fx, { opacity: 0 });
+            gsap.timeline({ scrollTrigger: { trigger: wm, start: 'top 92%', once: true } })
+                .to(letters, { yPercent: 0, rotate: 0, duration: 1.3, ease: 'expo.out', stagger: .07 })
+                .to(fx, { opacity: 1, duration: .8, ease: 'power2.out' }, '-=.6');
+            wm.parentNode.style.overflow = 'hidden';
+
+            /* ----- spotlight on the wordmark ----- */
+            var state = { x: 0, y: 0, r: 0 }, setX = gsap.quickTo(state, 'x', { duration: .6, ease: 'power3' }), setY = gsap.quickTo(state, 'y', { duration: .6, ease: 'power3' }),
+                setR = gsap.quickTo(state, 'r', { duration: .7, ease: 'power3' });
+            function paint() { wm.style.setProperty('--mx', state.x + 'px'); wm.style.setProperty('--my', state.y + 'px'); wm.style.setProperty('--r', state.r + 'px'); }
+            gsap.ticker.add(paint);
+            /* fit the wordmark exactly to the container width */
+            function fit() {
+                var avail = wm.parentNode.clientWidth - parseFloat(getComputedStyle(wm.parentNode).paddingInline || 0) * 2;
+                wm.style.fontSize = '100px';
+                var wNat = base.getBoundingClientRect().width || 1;
+                wm.style.fontSize = Math.min(100 * avail / wNat * .985, 420) + 'px';
+            }
+            fit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fit(); ScrollTrigger.refresh() });
+            window.addEventListener('resize', fit);
+            var big = function () { return Math.max(wm.offsetWidth * .2, 160) };
+            var fine = window.matchMedia('(hover:hover) and (pointer:fine)').matches;
+            state.x = wm.offsetWidth / 2; state.y = wm.offsetHeight / 2;
+            var auto;
+            function startAuto() { /* touch devices & idle: the light drifts across the logo by itself */
+                stopAuto(); setR(big());
+                auto = gsap.timeline({ repeat: -1, yoyo: true, defaults: { ease: 'sine.inOut' } })
+                    .fromTo(state, { x: wm.offsetWidth * .12, y: wm.offsetHeight * .35 }, { x: wm.offsetWidth * .88, y: wm.offsetHeight * .65, duration: 4.5 });
+            }
+            function stopAuto() { if (auto) { auto.kill(); auto = null } }
+            gsap.set(state, { r: 0 });
+            if (fine) {
+                wm.addEventListener('pointerenter', function () { stopAuto(); setR(big()) });
+                wm.addEventListener('pointermove', function (e) { var b = wm.getBoundingClientRect(); setX(e.clientX - b.left); setY(e.clientY - b.top) });
+                wm.addEventListener('pointerleave', function () { setR(0) });
+                /* gentle idle hint once it scrolls into view */
+                ScrollTrigger.create({
+                    trigger: wm, start: 'top 80%', once: true, onEnter: function () {
+                        gsap.timeline({ delay: 1.2 }).to(state, { r: big() * .8, duration: .8, ease: 'power2.out' })
+                            .to(state, { x: wm.offsetWidth * .85, duration: 1.6, ease: 'power2.inOut' }, 0)
+                            .to(state, { r: 0, duration: .8, ease: 'power2.in' }, '-=.6');
+                    }
+                });
+            } else {
+                ScrollTrigger.create({ trigger: wm, start: 'top 90%', end: 'bottom top', onEnter: startAuto, onEnterBack: startAuto, onLeave: stopAuto, onLeaveBack: stopAuto });
+            }
+
+            /* per-letter hover lift (desktop) */
+            if (fine) {
+                gsap.utils.toArray(letters).forEach(function (l) {
+                    l.addEventListener('pointerenter', function () { gsap.to(l, { yPercent: -6, duration: .5, ease: 'power3.out' }) });
+                    l.addEventListener('pointerleave', function () { gsap.to(l, { yPercent: 0, duration: .9, ease: 'elastic.out(1,.45)' }) });
+                });
+            }
+
+            /* ----- marquee ----- */
+            var w = first.offsetWidth;
+            var mq = gsap.to(track, { x: -w, duration: w / 60, ease: 'none', repeat: -1 });
+            ScrollTrigger.create({ trigger: footer, start: 'top bottom', end: 'bottom top', onToggle: function (s) { s.isActive ? mq.play() : mq.pause() } });
+            /* scroll velocity nudges the marquee speed */
+            ScrollTrigger.create({
+                start: 0, end: 'max', onUpdate: function (s) {
+                    var v = Math.min(Math.abs(s.getVelocity()) / 400, 5);
+                    gsap.to(mq, { timeScale: 1 + v, duration: .3, overwrite: true, onComplete: function () { gsap.to(mq, { timeScale: 1, duration: 1.2 }) } });
+                }
+            });
+
+            /* ----- magnetic social buttons + CTA ----- */
+            if (fine) {
+                gsap.utils.toArray('.gf-social a,.gf-cta,.gf-top').forEach(function (el) {
+                    var xTo = gsap.quickTo(el, 'x', { duration: .5, ease: 'power3' }), yTo = gsap.quickTo(el, 'y', { duration: .5, ease: 'power3' });
+                    el.addEventListener('pointermove', function (e) {
+                        var b = el.getBoundingClientRect();
+                        xTo((e.clientX - b.left - b.width / 2) * .35); yTo((e.clientY - b.top - b.height / 2) * .35)
+                    });
+                    el.addEventListener('pointerleave', function () { xTo(0); yTo(0) });
+                });
+            }
+
+            /* ----- ambient glow drifts with scroll + pointer ----- */
+            var blobs = gsap.utils.toArray('.gf-glow i');
+            blobs.forEach(function (b, i) {
+                gsap.to(b, { x: (i % 2 ? -1 : 1) * 80, y: (i - 1) * 60, duration: 12 + i * 3, ease: 'sine.inOut', repeat: -1, yoyo: true });
+            });
+            if (fine) {
+                var gx = gsap.quickTo('.gf-glow', 'x', { duration: 1.4, ease: 'power3' }), gy = gsap.quickTo('.gf-glow', 'y', { duration: 1.4, ease: 'power3' });
+                footer.addEventListener('pointermove', function (e) {
+                    var b = footer.getBoundingClientRect();
+                    gx((e.clientX - b.left - b.width / 2) * -.03); gy((e.clientY - b.top - b.height / 2) * -.03)
+                });
+            }
+
+            /* ----- links: nudge on hover ----- */
+            gsap.utils.toArray('.gf-col a').forEach(function (a) {
+                a.addEventListener('pointerenter', function () { gsap.to(a, { x: 4, duration: .45, ease: 'power3.out' }) });
+                a.addEventListener('pointerleave', function () { gsap.to(a, { x: 0, duration: .6, ease: 'power3.out' }) });
+            });
+
+            /* resize safety */
+            var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { ScrollTrigger.refresh() }, 200) });
+        })();
+    </script>
+</body>
+
+</html>
