@@ -26,11 +26,18 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -104,6 +111,7 @@ public class EventController {
         Instant registrationDeadline,
         Integer participantLimit,
         long registeredCount,
+        long eventAttendedCount,
         boolean registrationClosed,
         List<String> keyPoints,
         List<SpeakerDto> speakers,
@@ -121,6 +129,39 @@ public class EventController {
         long upcomingCount,
         long attendedCount,
         List<EventItemDto> events
+    ) {}
+
+    public record RegistrationPointDto(
+        String date,
+        String label,
+        long count,
+        long cumulative
+    ) {}
+
+    public record TopEventStatDto(
+        UUID eventId,
+        String title,
+        String category,
+        long registeredCount,
+        long attendedCount
+    ) {}
+
+    public record TopStudentStatDto(
+        UUID userId,
+        String fullName,
+        String department,
+        String collegeYear,
+        long registeredEventsCount,
+        long attendedEventsCount
+    ) {}
+
+    public record DomainInsightsResponse(
+        String domain,
+        long totalRegistrations,
+        long totalAttended,
+        List<RegistrationPointDto> registrationTimeline,
+        List<TopEventStatDto> topEvents,
+        List<TopStudentStatDto> topStudents
     ) {}
 
     public record CreateCommunityEventRequest(
@@ -214,9 +255,20 @@ public class EventController {
                 row -> ((Number) row[1]).longValue(),
                 Long::sum
             ));
+        Map<UUID, Long> attendedByEventId = registrationRepository.countAttendedGroupedByEvent().stream()
+            .collect(Collectors.toMap(
+                row -> (UUID) row[0],
+                row -> ((Number) row[1]).longValue(),
+                Long::sum
+            ));
 
         List<EventItemDto> items = events.stream()
-            .map(ev -> toDto(ev, regByEventId.get(ev.getId()), countsByEventId.getOrDefault(ev.getId(), 0L)))
+            .map(ev -> toDto(
+                ev,
+                regByEventId.get(ev.getId()),
+                countsByEventId.getOrDefault(ev.getId(), 0L),
+                attendedByEventId.getOrDefault(ev.getId(), 0L)
+            ))
             .toList();
 
         long upcomingCount = items.stream()
@@ -227,6 +279,136 @@ public class EventController {
             .count();
 
         return ResponseEntity.ok(new EventsResponse(upcomingCount, attendedCount, items));
+    }
+
+    @GetMapping("/domain-insights")
+    public ResponseEntity<DomainInsightsResponse> domainInsights(Authentication authentication) {
+        AppUser host = requireVerifiedHost(authentication);
+        String scopeDomain = host.getRole() == UserRole.CORE_TEAM
+            ? blankToNull(host.getCoreTeamDomain())
+            : null;
+
+        List<CommunityEvent> events = eventRepository.findAllByOrderByEventDateAsc();
+        if (scopeDomain != null) {
+            events = events.stream()
+                .filter(ev -> ev.getCoreTeamDomain() != null
+                    && ev.getCoreTeamDomain().trim().equalsIgnoreCase(scopeDomain))
+                .toList();
+        }
+
+        List<EventRegistration> regs = scopeDomain != null
+            ? registrationRepository.findAllByDomainWithEventAndUserOrderByRegisteredAtAsc(scopeDomain)
+            : registrationRepository.findAllWithEventAndUserOrderByRegisteredAtAsc();
+
+        ZoneId zone = ZoneId.of("Asia/Kolkata");
+        DateTimeFormatter labelFmt = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH);
+
+        TreeMap<LocalDate, Long> dailyCounts = new TreeMap<>();
+        Map<UUID, Long> regByEvent = new HashMap<>();
+        Map<UUID, Long> attendedByEvent = new HashMap<>();
+        Map<UUID, AppUser> studentUsers = new HashMap<>();
+        Map<UUID, Set<UUID>> studentRegEvents = new HashMap<>();
+        Map<UUID, Set<UUID>> studentAttendedEvents = new HashMap<>();
+
+        long totalAttended = 0L;
+        for (EventRegistration r : regs) {
+            UUID evId = r.getEvent().getId();
+            regByEvent.merge(evId, 1L, Long::sum);
+            if (r.isAttended()) {
+                attendedByEvent.merge(evId, 1L, Long::sum);
+                totalAttended++;
+            }
+
+            if (r.getRegisteredAt() != null) {
+                LocalDate day = r.getRegisteredAt().atZone(zone).toLocalDate();
+                dailyCounts.merge(day, 1L, Long::sum);
+            }
+
+            AppUser stu = r.getUser();
+            if (stu != null) {
+                studentUsers.putIfAbsent(stu.getId(), stu);
+                studentRegEvents.computeIfAbsent(stu.getId(), k -> new HashSet<>()).add(evId);
+                if (r.isAttended()) {
+                    studentAttendedEvents.computeIfAbsent(stu.getId(), k -> new HashSet<>()).add(evId);
+                }
+            }
+        }
+
+        // Build clean contiguous daily timeline covering up to last 14 days (or full active range if <= 21 days)
+        List<RegistrationPointDto> timeline = new ArrayList<>();
+        if (!dailyCounts.isEmpty()) {
+            LocalDate today = LocalDate.now(zone);
+            LocalDate firstDay = dailyCounts.firstKey();
+            LocalDate lastDay = dailyCounts.lastKey().isAfter(today) ? dailyCounts.lastKey() : today;
+            LocalDate startDay = firstDay.isBefore(lastDay.minusDays(20))
+                ? lastDay.minusDays(13)
+                : (firstDay.isAfter(lastDay.minusDays(6)) ? lastDay.minusDays(6) : firstDay);
+
+            long priorCumulative = dailyCounts.headMap(startDay, false)
+                .values()
+                .stream()
+                .mapToLong(Long::longValue)
+                .sum();
+            long running = priorCumulative;
+            for (LocalDate d = startDay; !d.isAfter(lastDay); d = d.plusDays(1)) {
+                long c = dailyCounts.getOrDefault(d, 0L);
+                running += c;
+                timeline.add(new RegistrationPointDto(
+                    d.toString(),
+                    d.format(labelFmt),
+                    c,
+                    running
+                ));
+            }
+        }
+
+        List<TopEventStatDto> topEvents = events.stream()
+            .map(ev -> new TopEventStatDto(
+                ev.getId(),
+                ev.getTitle(),
+                ev.getCategory(),
+                regByEvent.getOrDefault(ev.getId(), 0L),
+                attendedByEvent.getOrDefault(ev.getId(), 0L)
+            ))
+            .sorted(
+                Comparator.comparingLong(TopEventStatDto::registeredCount).reversed()
+                    .thenComparing(Comparator.comparingLong(TopEventStatDto::attendedCount).reversed())
+                    .thenComparing(TopEventStatDto::title, String.CASE_INSENSITIVE_ORDER)
+            )
+            .limit(5)
+            .toList();
+
+        List<TopStudentStatDto> topStudents = studentUsers.entrySet().stream()
+            .map(entry -> {
+                UUID uid = entry.getKey();
+                AppUser u = entry.getValue();
+                long regCount = studentRegEvents.getOrDefault(uid, Set.of()).size();
+                long attCount = studentAttendedEvents.getOrDefault(uid, Set.of()).size();
+                return new TopStudentStatDto(
+                    uid,
+                    u.getFullName(),
+                    blankToNull(u.getDepartment()),
+                    blankToNull(u.getCollegeYear()),
+                    regCount,
+                    attCount
+                );
+            })
+            .sorted(
+                Comparator.comparingLong(TopStudentStatDto::registeredEventsCount).reversed()
+                    .thenComparing(Comparator.comparingLong(TopStudentStatDto::attendedEventsCount).reversed())
+                    .thenComparing(TopStudentStatDto::fullName, String.CASE_INSENSITIVE_ORDER)
+            )
+            .limit(5)
+            .toList();
+
+        return ResponseEntity.ok(new DomainInsightsResponse(
+            scopeDomain != null ? scopeDomain : "All Domains",
+            regs.size(),
+            totalAttended,
+            timeline,
+            topEvents,
+            topStudents
+        ));
     }
 
     @PostMapping
@@ -271,7 +453,7 @@ public class EventController {
         event.setSpeakersJson(cleanSpeakers.isEmpty() ? null : MAPPER.writeValueAsString(cleanSpeakers));
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null, 0L));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved, null, 0L, 0L));
     }
 
     @GetMapping("/{eventId}/participants")
@@ -384,7 +566,12 @@ public class EventController {
         }
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.ok(toDto(saved, null, registrationRepository.countByEventId(eventId)));
+        return ResponseEntity.ok(toDto(
+            saved,
+            null,
+            registrationRepository.countByEventId(eventId),
+            registrationRepository.countByEventIdAndAttendedTrue(eventId)
+        ));
     }
 
     @PostMapping("/{eventId}/announcements")
@@ -408,7 +595,12 @@ public class EventController {
 
         CommunityEvent saved = eventRepository.save(event);
         return ResponseEntity.status(HttpStatus.CREATED).body(
-            toDto(saved, null, registrationRepository.countByEventId(eventId))
+            toDto(
+                saved,
+                null,
+                registrationRepository.countByEventId(eventId),
+                registrationRepository.countByEventIdAndAttendedTrue(eventId)
+            )
         );
     }
 
@@ -429,7 +621,12 @@ public class EventController {
         event.setAnnouncementsJson(next.isEmpty() ? null : MAPPER.writeValueAsString(next));
 
         CommunityEvent saved = eventRepository.save(event);
-        return ResponseEntity.ok(toDto(saved, null, registrationRepository.countByEventId(eventId)));
+        return ResponseEntity.ok(toDto(
+            saved,
+            null,
+            registrationRepository.countByEventId(eventId),
+            registrationRepository.countByEventIdAndAttendedTrue(eventId)
+        ));
     }
 
     @DeleteMapping("/{eventId}")
@@ -441,6 +638,7 @@ public class EventController {
         AppUser host = requireVerifiedHost(authentication);
         CommunityEvent event = findEventOrThrow(eventId);
         verifyHostOwnsEvent(host, event);
+        jdbcTemplate.update("DELETE FROM user_notifications WHERE event_id = ?", eventId);
         jdbcTemplate.update("DELETE FROM event_certificates WHERE event_id = ?", eventId);
         jdbcTemplate.update("DELETE FROM event_registrations WHERE event_id = ?", eventId);
         eventRepository.delete(event);
@@ -557,7 +755,12 @@ public class EventController {
             .toList();
     }
 
-    private static EventItemDto toDto(CommunityEvent ev, EventRegistration reg, long registeredCount) {
+    private static EventItemDto toDto(
+        CommunityEvent ev,
+        EventRegistration reg,
+        long registeredCount,
+        long eventAttendedCount
+    ) {
         String effectiveStatus = (ev.getEventDate() != null && ev.getEventDate().isBefore(Instant.now()))
             ? "PAST"
             : ("PAST".equalsIgnoreCase(ev.getStatus()) ? "PAST" : "UPCOMING");
@@ -576,6 +779,7 @@ public class EventController {
             ev.getRegistrationDeadline(),
             ev.getParticipantLimit(),
             registeredCount,
+            eventAttendedCount,
             ev.isRegistrationClosed(),
             parseStringList(ev.getKeyPoints()),
             parseSpeakers(ev.getSpeakersJson()),

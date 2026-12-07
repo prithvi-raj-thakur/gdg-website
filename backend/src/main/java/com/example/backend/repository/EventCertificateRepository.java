@@ -10,7 +10,11 @@ import java.util.UUID;
 public interface EventCertificateRepository extends JpaRepository<EventCertificate, UUID> {
     List<EventCertificate> findAllByUserIdOrderByIssuedAtDesc(UUID userId);
     List<EventCertificate> findAllByEventIdOrderByIssuedAtAsc(UUID eventId);
-    Optional<EventCertificate> findByEventIdAndUserId(UUID eventId, UUID userId);
+    Optional<EventCertificate> findByEventIdAndUserIdAndCertificateTypeIgnoreCase(
+        UUID eventId,
+        UUID userId,
+        String certificateType
+    );
     Optional<EventCertificate> findByCertificateCodeIgnoreCase(String certificateCode);
     long countByUserId(UUID userId);
 }

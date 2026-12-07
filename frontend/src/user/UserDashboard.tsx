@@ -20,6 +20,7 @@ import type {
   CommunityEventItem,
   EventsResponse,
   LeaderboardResponse,
+  UserNotificationItem,
 } from "@/lib/auth";
 import {
   fetchAchievements,
@@ -27,7 +28,10 @@ import {
   fetchEvents,
   fetchLeaderboard,
   fetchMyCertificates,
+  fetchMyNotifications,
   logoutUser,
+  markAllNotificationsRead,
+  markNotificationRead,
   registerForEvent,
   unregisterFromEvent,
 } from "@/lib/auth";
@@ -161,6 +165,8 @@ export default function UserDashboard() {
   const [achievementsData, setAchievementsData] = useState<AchievementsResponse | null>(null);
   const [myCertificates, setMyCertificates] = useState<CertificateItem[]>([]);
   const [certificatesLoading, setCertificatesLoading] = useState(true);
+  const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [eventsData, setEventsData] = useState<EventsResponse | null>(null);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -250,6 +256,12 @@ export default function UserDashboard() {
       fetchAchievements()
         .then((ach) => setAchievementsData(ach))
         .catch(() => {});
+      fetchMyNotifications()
+        .then((res) => {
+          setNotifications(res.items);
+          setUnreadNotifCount(res.unreadCount);
+        })
+        .catch(() => {});
     } catch {
       // keep existing state on transient failure
     }
@@ -316,6 +328,15 @@ export default function UserDashboard() {
       .catch(() => {
         if (!cancelled) setCertificatesLoading(false);
       });
+
+    fetchMyNotifications()
+      .then((res) => {
+        if (!cancelled) {
+          setNotifications(res.items);
+          setUnreadNotifCount(res.unreadCount);
+        }
+      })
+      .catch(() => {});
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -587,14 +608,6 @@ export default function UserDashboard() {
           tl.from(c.querySelectorAll(".tabs"), { y: 10, opacity: 0, duration: 0.9 }, 0.15)
             .from(c.querySelectorAll(".abadge"), { y: 22, opacity: 0, scale: 0.96, duration: 1, stagger: 0.05, clearProps: "transform,opacity" }, 0.3)
             .from(c.querySelectorAll(".abadge .tile"), { scale: 0, rotation: -28, duration: 1, ease: "back.out(2)", stagger: 0.05 }, 0.38);
-        } else if (kind === "podium") {
-          tl.from(c.querySelectorAll(".lb-pedestal"), { scaleY: 0, transformOrigin: "50% 100%", duration: 0.95, stagger: { each: 0.1, from: "edges" }, clearProps: "transform" }, 0.08)
-            .from(c.querySelectorAll(".lb-pod-av"), { y: -32, opacity: 0, scale: 0.55, duration: 0.9, ease: "back.out(1.9)", stagger: 0.1 }, 0.22)
-            .from(c.querySelectorAll(".lb-pod-identity"), { y: 12, opacity: 0, duration: 0.65, stagger: 0.08 }, 0.36)
-            .from(c.querySelectorAll(".lb-pod-crown"), { y: -14, scale: 0, rotation: -26, duration: 0.75, ease: "back.out(2.5)" }, 0.5);
-        } else if (kind === "ltable") {
-          tl.from(c.querySelectorAll(".lb-tbl-h"), { opacity: 0, y: -6, duration: 0.65 }, 0.08)
-            .from(c.querySelectorAll(".lb-tbl-row"), { x: -14, opacity: 0, duration: 0.6, stagger: 0.045 }, 0.16);
         } else if (kind === "lb") {
           animHead(c, tl, 0.05);
           tl.from(c.querySelectorAll(".lb-h > *"), { opacity: 0, y: -6, duration: 0.7, stagger: 0.05 }, 0.15)
@@ -1279,6 +1292,8 @@ export default function UserDashboard() {
             currentRoute={cur}
             theme={theme}
             notifEnabled={state.notif}
+            notifications={notifications}
+            unreadCount={unreadNotifCount}
             user={currentUser}
             searchInputRef={searchInputRef}
             onOpenDrawer={openDrawer}
@@ -1298,6 +1313,23 @@ export default function UserDashboard() {
                 );
               }
               updateState((prev) => ({ ...prev, notif: false }));
+            }}
+            onNotificationClick={(n) => {
+              if (!n.read) {
+                setNotifications((prev) =>
+                  prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
+                );
+                setUnreadNotifCount((c) => Math.max(0, c - 1));
+                markNotificationRead(n.id).catch(() => {});
+              }
+              if (n.linkRoute === "certificates") {
+                go("certificates");
+              }
+            }}
+            onMarkAllRead={() => {
+              setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+              setUnreadNotifCount(0);
+              markAllNotificationsRead().catch(() => {});
             }}
             onNavigateProfile={() => go("profile")}
             onEditProfile={() => {
@@ -1335,10 +1367,12 @@ export default function UserDashboard() {
             active={cur === "events"}
             evTab={evTab}
             eventsData={eventsData}
+            notifications={notifications}
             loading={eventsLoading}
             selectedEventId={selectedEventId}
             onOpenDetail={openEventDetail}
             onCloseDetail={closeEventDetail}
+            onNavigateCertificates={() => go("certificates")}
             onTabChange={(v) => {
               setEvTab(v);
               requestAnimationFrame(() => listAnim(".ecard", document.getElementById("egrid")));

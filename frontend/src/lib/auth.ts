@@ -69,6 +69,7 @@ export type QrPositionOption = "bottom-right" | "bottom-left" | "bottom-center" 
 export interface CertificateItem {
   id: string;
   certificateCode: string;
+  certificateType: string;
   eventId: string;
   userId: string;
   recipientName: string;
@@ -88,6 +89,7 @@ export interface CertificateItem {
 }
 
 export interface IssueCertificatesPayload {
+  certificateType?: string;
   templateImage?: string | null;
   nameX?: number;
   nameY?: number;
@@ -106,6 +108,7 @@ export interface IssueCertificatesResponse {
 export interface CertificateVerificationItem {
   valid: boolean;
   certificateCode: string;
+  certificateType: string;
   recipientName: string;
   recipientDepartment?: string | null;
   recipientYear?: string | null;
@@ -115,6 +118,22 @@ export interface CertificateVerificationItem {
   eventDate: string;
   issuedAt: string;
   issuer: string;
+}
+
+export interface UserNotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  linkRoute?: string | null;
+  eventId?: string | null;
+  certificateCode?: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  unreadCount: number;
+  items: UserNotificationItem[];
 }
 
 export interface LeaderboardEntry {
@@ -190,6 +209,7 @@ export interface CommunityEventItem {
   registrationDeadline?: string | null;
   participantLimit?: number | null;
   registeredCount?: number;
+  eventAttendedCount?: number;
   registrationClosed?: boolean;
   keyPoints?: string[];
   speakers?: Array<{ name: string; role: string }>;
@@ -226,6 +246,39 @@ export interface EventsResponse {
   upcomingCount: number;
   attendedCount: number;
   events: CommunityEventItem[];
+}
+
+export interface RegistrationPointItem {
+  date: string;
+  label: string;
+  count: number;
+  cumulative: number;
+}
+
+export interface TopEventStatItem {
+  eventId: string;
+  title: string;
+  category: string;
+  registeredCount: number;
+  attendedCount: number;
+}
+
+export interface TopStudentStatItem {
+  userId: string;
+  fullName: string;
+  department: string | null;
+  collegeYear: string | null;
+  registeredEventsCount: number;
+  attendedEventsCount: number;
+}
+
+export interface DomainInsightsResponse {
+  domain: string;
+  totalRegistrations: number;
+  totalAttended: number;
+  registrationTimeline: RegistrationPointItem[];
+  topEvents: TopEventStatItem[];
+  topStudents: TopStudentStatItem[];
 }
 
 export interface AchievementBadgeItem {
@@ -323,14 +376,31 @@ export class AuthApiError extends Error {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers || {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new AuthApiError(
+        "Request timed out waiting for the server. Please try again.",
+        408,
+        "REQUEST_TIMEOUT"
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   const text = await res.text();
   let data: Record<string, unknown> = {};
@@ -493,6 +563,12 @@ export async function fetchEvents(): Promise<EventsResponse> {
   return requestJson<EventsResponse>("/api/events", { method: "GET" });
 }
 
+export async function fetchDomainInsights(): Promise<DomainInsightsResponse> {
+  return requestJson<DomainInsightsResponse>("/api/events/domain-insights", {
+    method: "GET",
+  });
+}
+
 export async function createCommunityEvent(
   payload: CreateCommunityEventPayload
 ): Promise<CommunityEventItem> {
@@ -622,6 +698,27 @@ export async function verifyCertificateByCode(
   );
 }
 
+export async function fetchMyNotifications(): Promise<NotificationsResponse> {
+  return requestJson<NotificationsResponse>("/api/notifications/my", {
+    method: "GET",
+  });
+}
+
+export async function markNotificationRead(
+  notificationId: string
+): Promise<UserNotificationItem> {
+  return requestJson<UserNotificationItem>(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: "POST" }
+  );
+}
+
+export async function markAllNotificationsRead(): Promise<{ markedRead: number }> {
+  return requestJson<{ markedRead: number }>("/api/notifications/read-all", {
+    method: "POST",
+  });
+}
+
 export async function loginAdmin(
   payload: ParticipantLoginPayload
 ): Promise<AuthResponse> {
@@ -679,6 +776,53 @@ export async function deleteCoreTeamMember(
   return requestJson<{ deleted: boolean; id: string }>(
     `/api/admin/core-team/requests/${encodeURIComponent(userId)}`,
     { method: "DELETE" }
+  );
+}
+
+export type AdminStatsPeriod = "month" | "year" | "lifetime";
+
+export interface GrowthSeriesItem {
+  labels: string[];
+  members: number[];
+  registrations: number[];
+}
+
+export interface ParticipationBucketItem {
+  attended: number;
+  registered: number;
+  noShow: number;
+}
+
+export interface TopContributorItem {
+  id: string;
+  fullName: string;
+  department: string | null;
+  xp: number;
+}
+
+export interface AdminOverviewStats {
+  period: AdminStatsPeriod;
+  totalCommunity: number;
+  communityGrowthPct: number;
+  eventsConducted: number;
+  eventsGrowthPct: number;
+  totalRegistrations: number;
+  registrationsGrowthPct: number;
+  certificatesIssued: number;
+  certificatesGrowthPct: number;
+  thisYearGrowth: GrowthSeriesItem;
+  lastYearGrowth: GrowthSeriesItem;
+  thisMonthParticipation: ParticipationBucketItem;
+  lastMonthParticipation: ParticipationBucketItem;
+  topContributors: TopContributorItem[];
+}
+
+export async function fetchAdminOverviewStats(
+  period: AdminStatsPeriod
+): Promise<AdminOverviewStats> {
+  return requestJson<AdminOverviewStats>(
+    `/api/admin/overview-stats?period=${encodeURIComponent(period)}`,
+    { method: "GET" }
   );
 }
 

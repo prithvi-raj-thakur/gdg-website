@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -88,11 +89,56 @@ public class CloudinaryService {
         }
 
         AppProperties.Cloudinary cfg = appProperties.getCloudinary();
-        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         String publicId = "user_" + userId;
         String folder = cfg.getFolder() != null && !cfg.getFolder().isBlank()
             ? cfg.getFolder().trim()
             : "gdg-nsec/avatars";
+        String originalFilename = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
+            ? file.getOriginalFilename()
+            : "avatar.jpg";
+
+        return uploadImageBytes(bytes, originalFilename, folder, publicId, "user " + userId);
+    }
+
+    /**
+     * Uploads a data-URL certificate template image to Cloudinary and returns its secure URL.
+     */
+    public String uploadCertificateTemplateDataUrl(UUID eventId, String dataUrl) {
+        if (!isConfigured() || dataUrl == null || !dataUrl.startsWith("data:image/")) {
+            return dataUrl;
+        }
+        int commaIdx = dataUrl.indexOf(',');
+        if (commaIdx <= 0) {
+            return dataUrl;
+        }
+        String meta = dataUrl.substring(5, commaIdx).toLowerCase();
+        String ext = meta.contains("png") ? "png" : (meta.contains("webp") ? "webp" : "jpg");
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(dataUrl.substring(commaIdx + 1));
+        } catch (IllegalArgumentException ex) {
+            return dataUrl;
+        }
+        String shortHash = sha256Prefix(bytes);
+        String publicId = "event_" + eventId + "_" + shortHash;
+        return uploadImageBytes(
+            bytes,
+            "certificate-template." + ext,
+            "gdg-nsec/certificate-templates",
+            publicId,
+            "event " + eventId
+        );
+    }
+
+    private String uploadImageBytes(
+        byte[] bytes,
+        String originalFilename,
+        String folder,
+        String publicId,
+        String contextLabel
+    ) {
+        AppProperties.Cloudinary cfg = appProperties.getCloudinary();
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
 
         TreeMap<String, String> paramsToSign = new TreeMap<>();
         paramsToSign.put("folder", folder);
@@ -102,9 +148,6 @@ public class CloudinaryService {
         paramsToSign.put("timestamp", timestamp);
 
         String signature = signParams(paramsToSign, cfg.getApiSecret());
-        String originalFilename = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
-            ? file.getOriginalFilename()
-            : "avatar.jpg";
 
         ByteArrayResource resource = new ByteArrayResource(bytes) {
             @Override
@@ -142,19 +185,34 @@ public class CloudinaryService {
             }
             return response.get("secure_url").toString();
         } catch (RestClientResponseException ex) {
-            log.error("Cloudinary returned {} for user {}: {}", ex.getStatusCode(), userId, ex.getResponseBodyAsString());
+            log.error("Cloudinary returned {} for {}: {}", ex.getStatusCode(), contextLabel, ex.getResponseBodyAsString());
             throw new ApiException(
                 HttpStatus.BAD_GATEWAY,
                 "CLOUDINARY_UPLOAD_FAILED",
                 "Cloudinary upload failed (" + ex.getStatusCode() + "). Check your Cloudinary credentials."
             );
         } catch (RestClientException ex) {
-            log.error("Cloudinary upload error for user {}", userId, ex);
+            log.error("Cloudinary upload error for {}", contextLabel, ex);
             throw new ApiException(
                 HttpStatus.BAD_GATEWAY,
                 "CLOUDINARY_UPLOAD_FAILED",
                 "Could not connect to Cloudinary (" + ex.getMostSpecificCause().getMessage() + ")."
             );
+        }
+    }
+
+    private static String sha256Prefix(byte[] bytes) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(bytes);
+            StringBuilder hex = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                hex.append(Character.forDigit((digest[i] >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(digest[i] & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return String.valueOf(bytes.length);
         }
     }
 

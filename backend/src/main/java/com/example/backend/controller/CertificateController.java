@@ -5,17 +5,22 @@ import com.example.backend.domain.CommunityEvent;
 import com.example.backend.domain.CoreTeamStatus;
 import com.example.backend.domain.EventCertificate;
 import com.example.backend.domain.EventRegistration;
+import com.example.backend.domain.UserNotification;
 import com.example.backend.domain.UserRole;
 import com.example.backend.exception.ApiException;
 import com.example.backend.repository.AppUserRepository;
 import com.example.backend.repository.CommunityEventRepository;
 import com.example.backend.repository.EventCertificateRepository;
 import com.example.backend.repository.EventRegistrationRepository;
+import com.example.backend.repository.UserNotificationRepository;
+import com.example.backend.service.CloudinaryService;
 import com.example.backend.service.JwtService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
@@ -33,10 +38,12 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/certificates")
 public class CertificateController {
 
+    private static final Logger log = LoggerFactory.getLogger(CertificateController.class);
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public record IssueCertificatesRequest(
+        String certificateType,
         String templateImage,
         Integer nameX,
         Integer nameY,
@@ -49,6 +56,7 @@ public class CertificateController {
     public record CertificateDto(
         UUID id,
         String certificateCode,
+        String certificateType,
         UUID eventId,
         UUID userId,
         String recipientName,
@@ -76,6 +84,7 @@ public class CertificateController {
     public record CertificateVerificationDto(
         boolean valid,
         String certificateCode,
+        String certificateType,
         String recipientName,
         String recipientDepartment,
         String recipientYear,
@@ -91,17 +100,26 @@ public class CertificateController {
     private final CommunityEventRepository eventRepository;
     private final EventRegistrationRepository registrationRepository;
     private final AppUserRepository userRepository;
+    private final UserNotificationRepository notificationRepository;
+    private final CloudinaryService cloudinaryService;
+    private final TransactionTemplate transactionTemplate;
 
     public CertificateController(
         EventCertificateRepository certificateRepository,
         CommunityEventRepository eventRepository,
         EventRegistrationRepository registrationRepository,
-        AppUserRepository userRepository
+        AppUserRepository userRepository,
+        UserNotificationRepository notificationRepository,
+        CloudinaryService cloudinaryService,
+        TransactionTemplate transactionTemplate
     ) {
         this.certificateRepository = certificateRepository;
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
         this.userRepository = userRepository;
+        this.notificationRepository = notificationRepository;
+        this.cloudinaryService = cloudinaryService;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @GetMapping("/my")
@@ -130,6 +148,7 @@ public class CertificateController {
         return ResponseEntity.ok(new CertificateVerificationDto(
             true,
             cert.getCertificateCode(),
+            cert.getCertificateType(),
             cert.getRecipientName(),
             cert.getRecipientDepartment(),
             cert.getRecipientYear(),
@@ -159,7 +178,6 @@ public class CertificateController {
     }
 
     @PostMapping("/event/{eventId}/issue")
-    @Transactional
     public ResponseEntity<IssueCertificatesResponse> issueEventCertificates(
         Authentication authentication,
         @PathVariable UUID eventId,
@@ -199,67 +217,122 @@ public class CertificateController {
             );
         }
 
+        String certificateType = sanitizeCertificateType(request != null ? request.certificateType() : null);
         String sanitizedTemplate = sanitizeTemplateImage(request != null ? request.templateImage() : null);
+        if (sanitizedTemplate != null
+            && sanitizedTemplate.startsWith("data:image/")
+            && cloudinaryService.isConfigured()) {
+            try {
+                sanitizedTemplate = cloudinaryService.uploadCertificateTemplateDataUrl(eventId, sanitizedTemplate);
+            } catch (Exception ex) {
+                log.warn("Cloudinary template upload failed for event {}; falling back to stored template: {}", eventId, ex.getMessage());
+            }
+        }
+        final String resolvedTemplate = sanitizedTemplate;
         int nameX = clampInt(request != null ? request.nameX() : null, 5, 95, 50);
         int nameY = clampInt(request != null ? request.nameY() : null, 8, 92, 52);
         String nameColor = sanitizeColor(request != null ? request.nameColor() : null);
         int fontScale = clampInt(request != null ? request.fontScale() : null, 50, 180, 100);
         String qrPosition = sanitizeQrPosition(request != null ? request.qrPosition() : null);
 
-        Map<UUID, EventCertificate> existingByUser = certificateRepository
-            .findAllByEventIdOrderByIssuedAtAsc(eventId)
-            .stream()
-            .collect(Collectors.toMap(c -> c.getUser().getId(), Function.identity(), (a, b) -> a));
+        IssueCertificatesResponse response = transactionTemplate.execute(status -> {
+            List<EventCertificate> existingForEvent = certificateRepository.findAllByEventIdOrderByIssuedAtAsc(eventId);
+            Map<UUID, EventCertificate> existingByUser = existingForEvent
+                .stream()
+                .filter(c -> certificateType.equalsIgnoreCase(c.getCertificateType()))
+                .collect(Collectors.toMap(c -> c.getUser().getId(), Function.identity(), (a, b) -> a));
 
-        Instant now = Instant.now();
-        List<EventCertificate> saved = new ArrayList<>();
-        for (EventRegistration reg : targets) {
-            AppUser recipient = reg.getUser();
-            EventCertificate cert = existingByUser.get(recipient.getId());
-            if (cert == null) {
-                cert = new EventCertificate();
-                cert.setCertificateCode(generateUniqueCode());
-                cert.setEvent(event);
-                cert.setUser(recipient);
+            Set<String> usedCodes = existingForEvent.stream()
+                .map(c -> c.getCertificateCode().toUpperCase())
+                .collect(Collectors.toCollection(HashSet::new));
+
+            Map<String, UserNotification> existingNotifsByCode = notificationRepository
+                .findAllByEventId(eventId)
+                .stream()
+                .filter(n -> n.getCertificateCode() != null)
+                .collect(Collectors.toMap(
+                    n -> n.getUser().getId() + "::" + n.getCertificateCode().toUpperCase(),
+                    Function.identity(),
+                    (a, b) -> a
+                ));
+
+            Instant now = Instant.now();
+            List<EventCertificate> certsToSave = new ArrayList<>();
+            List<UserNotification> notifsToSave = new ArrayList<>();
+
+            for (EventRegistration reg : targets) {
+                AppUser recipient = reg.getUser();
+                EventCertificate cert = existingByUser.get(recipient.getId());
+                if (cert == null) {
+                    cert = new EventCertificate();
+                    String code = generateUniqueCode(usedCodes);
+                    usedCodes.add(code.toUpperCase());
+                    cert.setCertificateCode(code);
+                    cert.setEvent(event);
+                    cert.setUser(recipient);
+                    existingForEvent.add(cert);
+                }
+                cert.setCertificateType(certificateType);
+                cert.setRecipientName(recipient.getFullName());
+                cert.setRecipientDepartment(blankToNull(recipient.getDepartment()));
+                cert.setRecipientYear(blankToNull(recipient.getCollegeYear()));
+                cert.setEventTitle(event.getTitle());
+                cert.setEventCategory(event.getCategory());
+                cert.setCoreTeamDomain(blankToNull(event.getCoreTeamDomain()));
+                cert.setEventDate(event.getEventDate());
+                cert.setTemplateImage(resolvedTemplate);
+                cert.setNameX(nameX);
+                cert.setNameY(nameY);
+                cert.setNameColor(nameColor);
+                cert.setFontScale(fontScale);
+                cert.setQrPosition(qrPosition);
+                cert.setIssuedByUserId(host.getId());
+                cert.setIssuedAt(now);
+                certsToSave.add(cert);
+
+                String notifKey = recipient.getId() + "::" + cert.getCertificateCode().toUpperCase();
+                UserNotification notif = existingNotifsByCode.getOrDefault(notifKey, new UserNotification());
+                notif.setUser(recipient);
+                notif.setTitle(certificateType + " Certificate Arrived · " + event.getTitle());
+                notif.setMessage(
+                    "Your " + certificateType + " certificate (Certificate No: " + cert.getCertificateCode() +
+                    ") for \"" + event.getTitle() + "\" has arrived. Please check your Certificates page."
+                );
+                notif.setLinkRoute("certificates");
+                notif.setEventId(event.getId());
+                notif.setCertificateCode(cert.getCertificateCode());
+                notif.setRead(false);
+                notif.setCreatedAt(now);
+                notifsToSave.add(notif);
             }
-            cert.setRecipientName(recipient.getFullName());
-            cert.setRecipientDepartment(blankToNull(recipient.getDepartment()));
-            cert.setRecipientYear(blankToNull(recipient.getCollegeYear()));
-            cert.setEventTitle(event.getTitle());
-            cert.setEventCategory(event.getCategory());
-            cert.setCoreTeamDomain(blankToNull(event.getCoreTeamDomain()));
-            cert.setEventDate(event.getEventDate());
-            cert.setTemplateImage(sanitizedTemplate);
-            cert.setNameX(nameX);
-            cert.setNameY(nameY);
-            cert.setNameColor(nameColor);
-            cert.setFontScale(fontScale);
-            cert.setQrPosition(qrPosition);
-            cert.setIssuedByUserId(host.getId());
-            cert.setIssuedAt(now);
-            saved.add(certificateRepository.save(cert));
-        }
 
-        List<CertificateDto> allForEvent = certificateRepository.findAllByEventIdOrderByIssuedAtAsc(eventId)
-            .stream()
-            .map(CertificateController::toDto)
-            .toList();
+            certificateRepository.saveAll(certsToSave);
+            notificationRepository.saveAll(notifsToSave);
 
-        return ResponseEntity.ok(new IssueCertificatesResponse(
-            saved.size(),
-            attendedRegs.size(),
-            allForEvent
-        ));
+            List<CertificateDto> allForEvent = existingForEvent.stream()
+                .map(CertificateController::toDto)
+                .toList();
+
+            log.info("Issued {} {} certificate(s) for event {}", certsToSave.size(), certificateType, eventId);
+            return new IssueCertificatesResponse(
+                certsToSave.size(),
+                attendedRegs.size(),
+                allForEvent
+            );
+        });
+
+        return ResponseEntity.ok(response);
     }
 
-    private String generateUniqueCode() {
-        for (int attempt = 0; attempt < 20; attempt++) {
+    private String generateUniqueCode(Set<String> localUsed) {
+        for (int attempt = 0; attempt < 15; attempt++) {
             StringBuilder sb = new StringBuilder("GDG-");
             for (int i = 0; i < 8; i++) {
                 sb.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
             }
             String candidate = sb.toString();
-            if (certificateRepository.findByCertificateCodeIgnoreCase(candidate).isEmpty()) {
+            if (!localUsed.contains(candidate.toUpperCase())
+                && certificateRepository.findByCertificateCodeIgnoreCase(candidate).isEmpty()) {
                 return candidate;
             }
         }
@@ -306,6 +379,12 @@ public class CertificateController {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Please sign in to continue.");
         }
         return claims.userId();
+    }
+
+    private static String sanitizeCertificateType(String raw) {
+        String trimmed = blankToNull(raw);
+        if (trimmed == null) return "Participation";
+        return trimmed.length() > 60 ? trimmed.substring(0, 60) : trimmed;
     }
 
     private static String sanitizeTemplateImage(String raw) {
@@ -359,6 +438,7 @@ public class CertificateController {
         return new CertificateDto(
             cert.getId(),
             cert.getCertificateCode(),
+            cert.getCertificateType(),
             cert.getEvent().getId(),
             cert.getUser().getId(),
             cert.getRecipientName(),

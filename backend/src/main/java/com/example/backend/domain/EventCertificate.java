@@ -12,7 +12,10 @@ import java.util.UUID;
 @Table(
     name = "event_certificates",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uk_event_cert_event_user", columnNames = {"event_id", "user_id"})
+        @UniqueConstraint(
+            name = "uk_event_cert_event_user_type",
+            columnNames = {"event_id", "user_id", "certificate_type"}
+        )
     },
     indexes = {
         @Index(name = "idx_event_cert_user", columnList = "user_id"),
@@ -30,6 +33,9 @@ public class EventCertificate {
 
     @Column(name = "certificate_code", nullable = false, unique = true, length = 32)
     private String certificateCode;
+
+    @Column(name = "certificate_type", nullable = false, length = 60, columnDefinition = "varchar(60) default 'Participation'")
+    private String certificateType = "Participation";
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "event_id", nullable = false)

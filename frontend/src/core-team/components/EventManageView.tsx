@@ -89,6 +89,7 @@ export function EventManageView({
   const [savingAttendance, setSavingAttendance] = useState(false);
 
   const [eventCertificates, setEventCertificates] = useState<CertificateItem[]>([]);
+  const [certType, setCertType] = useState<string>("Participation");
   const [certMode, setCertMode] = useState<"auto" | "custom">("auto");
   const [templateImage, setTemplateImage] = useState<string | null>(null);
   const [nameX, setNameX] = useState(50);
@@ -97,6 +98,9 @@ export function EventManageView({
   const [fontScale, setFontScale] = useState(100);
   const [qrPosition, setQrPosition] = useState<QrPositionOption>("bottom-right");
   const [issuingCertificates, setIssuingCertificates] = useState(false);
+  const [chooseModalOpen, setChooseModalOpen] = useState(false);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Record<string, boolean>>({});
   const templateFileRef = useRef<HTMLInputElement | null>(null);
 
   const isUuid =
@@ -310,6 +314,11 @@ export function EventManageView({
         attendedUserIds
       );
       setParticipants(updatedParticipants);
+      onEventUpdated({
+        ...event,
+        registeredCount: updatedParticipants.length,
+        attendedCount: updatedParticipants.filter((p) => p.attended).length,
+      });
       setMarkingAttendance(false);
       setAttendanceSelection({});
       onToast(
@@ -332,25 +341,43 @@ export function EventManageView({
     [participants]
   );
 
-  const certByUserId = useMemo(() => {
-    const map: Record<string, CertificateItem> = {};
+  const normalizedCertType = certType.trim() || "Participation";
+
+  const certsByUserId = useMemo(() => {
+    const map: Record<string, CertificateItem[]> = {};
     for (const c of eventCertificates) {
-      map[c.userId] = c;
+      if (!map[c.userId]) map[c.userId] = [];
+      map[c.userId].push(c);
     }
     return map;
   }, [eventCertificates]);
 
+  const activeTypeCertByUserId = useMemo(() => {
+    const map: Record<string, CertificateItem> = {};
+    const targetLower = normalizedCertType.toLowerCase();
+    for (const c of eventCertificates) {
+      if ((c.certificateType || "Participation").toLowerCase() === targetLower) {
+        map[c.userId] = c;
+      }
+    }
+    return map;
+  }, [eventCertificates, normalizedCertType]);
+
   const issuedAttendedCount = useMemo(
-    () => attendedParticipants.filter((p) => Boolean(certByUserId[p.userId])).length,
-    [attendedParticipants, certByUserId]
+    () =>
+      attendedParticipants.filter((p) => Boolean(activeTypeCertByUserId[p.userId]))
+        .length,
+    [attendedParticipants, activeTypeCertByUserId]
   );
 
   const previewParticipant = attendedParticipants[0] || participants[0];
   const previewCertificate: CertificateRenderInput = useMemo(
     () => ({
       certificateCode:
-        (previewParticipant && certByUserId[previewParticipant.userId]?.certificateCode) ||
+        (previewParticipant &&
+          activeTypeCertByUserId[previewParticipant.userId]?.certificateCode) ||
         "GDG-PREVIEW1",
+      certificateType: normalizedCertType,
       recipientName: previewParticipant?.fullName || "Student Name",
       eventTitle: event.name,
       eventCategory: event.category,
@@ -366,7 +393,8 @@ export function EventManageView({
     }),
     [
       previewParticipant,
-      certByUserId,
+      activeTypeCertByUserId,
+      normalizedCertType,
       event.name,
       event.category,
       event.coreTeamDomain,
@@ -381,6 +409,24 @@ export function EventManageView({
     ]
   );
 
+  const filteredModalStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return attendedParticipants;
+    return attendedParticipants.filter(
+      (p) =>
+        p.fullName.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q)
+    );
+  }, [attendedParticipants, studentSearch]);
+
+  const chosenStudentIdsList = useMemo(
+    () =>
+      attendedParticipants
+        .filter((p) => selectedStudentIds[p.userId])
+        .map((p) => p.userId),
+    [attendedParticipants, selectedStudentIds]
+  );
+
   const handleUploadTemplateFile = (file: File | undefined) => {
     if (!file || !/^image\//.test(file.type)) {
       onToast("Please upload a valid PNG, JPG, or WebP certificate image.");
@@ -390,7 +436,7 @@ export function EventManageView({
     rd.onload = () => {
       const im = new Image();
       im.onload = () => {
-        const max = 1600;
+        const max = 1280;
         const scale = Math.min(1, max / im.width);
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(im.width * scale);
@@ -398,19 +444,23 @@ export function EventManageView({
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
-        setTemplateImage(canvas.toDataURL("image/jpeg", 0.9));
+        setTemplateImage(canvas.toDataURL("image/jpeg", 0.85));
         setCertMode("custom");
-        onToast("Demo certificate template loaded — adjust placement and click Send!");
+        onToast("Demo certificate template loaded — adjust placement and send!");
       };
       im.src = String(rd.result || "");
     };
     rd.readAsDataURL(file);
   };
 
-  const handleIssueCertificates = async () => {
+  const handleIssueCertificates = async (targetUserIds?: string[]) => {
     if (!isUuid || issuingCertificates) return;
     if (!attendedParticipants.length) {
       onToast("Mark at least one participant as Attended before sending certificates.");
+      return;
+    }
+    if (targetUserIds && targetUserIds.length === 0) {
+      onToast("Choose at least one student to send certificates to.");
       return;
     }
     if (certMode === "custom" && !templateImage) {
@@ -420,16 +470,20 @@ export function EventManageView({
     setIssuingCertificates(true);
     try {
       const res = await issueEventCertificates(event.id, {
+        certificateType: normalizedCertType,
         templateImage: certMode === "custom" ? templateImage : null,
         nameX,
         nameY,
         nameColor,
         fontScale,
         qrPosition,
+        userIds: targetUserIds,
       });
       setEventCertificates(res.certificates);
+      setChooseModalOpen(false);
+      setSelectedStudentIds({});
       onToast(
-        `QR-verified certificates sent to ${res.issuedCount} verified student(s)!`
+        `${normalizedCertType} certificates & notifications sent to ${res.issuedCount} verified student(s)!`
       );
     } catch (err) {
       onToast(
@@ -438,6 +492,16 @@ export function EventManageView({
     } finally {
       setIssuingCertificates(false);
     }
+  };
+
+  const handleOpenChooseModal = () => {
+    if (!attendedParticipants.length) {
+      onToast("Mark participants as Attended first.");
+      return;
+    }
+    setStudentSearch("");
+    setSelectedStudentIds({});
+    setChooseModalOpen(true);
   };
 
   return (
@@ -499,11 +563,40 @@ export function EventManageView({
             <div className="head">
               <h3>Issue QR-Verified Certificates</h3>
               <span className="pill">
-                {issuedAttendedCount} / {attendedParticipants.length} Verified Sent
+                {issuedAttendedCount} / {attendedParticipants.length} {normalizedCertType} Sent
               </span>
             </div>
 
             <div className="ev-edit-form">
+              <div className="ev-edit-fld">
+                <label>Certificate Type (send multiple per event)</label>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+                  {["Participation", "Winner", "Runner Up", "Mentor"].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={
+                        normalizedCertType.toLowerCase() === preset.toLowerCase()
+                          ? "btn p sm"
+                          : "btn ghost sm"
+                      }
+                      onClick={() => setCertType(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                  <input
+                    type="text"
+                    maxLength={60}
+                    placeholder="e.g. Participation, Winner, 1st Place..."
+                    value={certType}
+                    onChange={(e) => setCertType(e.target.value)}
+                  />
+                </BorderGlow>
+              </div>
+
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button
                   type="button"
@@ -654,26 +747,38 @@ export function EventManageView({
               >
                 <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
                   {attendedParticipants.length
-                    ? `Ready for ${attendedParticipants.length} QR/attendance-verified student(s).`
+                    ? `Ready for ${attendedParticipants.length} attended student(s) (${eventCertificates.length} total sent).`
                     : "Mark participants as Attended below first to unlock certificate sending."}
                 </span>
-                <button
-                  type="button"
-                  className="btn p"
-                  disabled={
-                    issuingCertificates ||
-                    attendedParticipants.length === 0 ||
-                    (certMode === "custom" && !templateImage)
-                  }
-                  onClick={() => void handleIssueCertificates()}
-                >
-                  <Icon name="check" />
-                  {issuingCertificates
-                    ? "Sending..."
-                    : issuedAttendedCount > 0
-                      ? `Update & Send (${attendedParticipants.length})`
-                      : `Send Certificates (${attendedParticipants.length})`}
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={
+                      issuingCertificates ||
+                      attendedParticipants.length === 0 ||
+                      (certMode === "custom" && !templateImage)
+                    }
+                    onClick={handleOpenChooseModal}
+                  >
+                    Choose Students
+                  </button>
+                  <button
+                    type="button"
+                    className="btn p"
+                    disabled={
+                      issuingCertificates ||
+                      attendedParticipants.length === 0 ||
+                      (certMode === "custom" && !templateImage)
+                    }
+                    onClick={() => void handleIssueCertificates()}
+                  >
+                    <Icon name="check" />
+                    {issuingCertificates
+                      ? "Sending..."
+                      : `Send All (${attendedParticipants.length})`}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1057,11 +1162,11 @@ export function EventManageView({
                             ) : p.attended ? (
                               <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                                 <span className="pill ok">Attended</span>
-                                {certByUserId[p.userId] ? (
-                                  <span className="pill">
-                                    Cert · {certByUserId[p.userId].certificateCode}
+                                {(certsByUserId[p.userId] || []).map((cert) => (
+                                  <span key={cert.id} className="pill">
+                                    {cert.certificateType || "Participation"} · {cert.certificateCode}
                                   </span>
-                                ) : null}
+                                ))}
                               </div>
                             ) : (
                               <span className="pill">Absent</span>
@@ -1081,6 +1186,228 @@ export function EventManageView({
           )}
         </div>
       </div>
+
+      {chooseModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="choose-students-title"
+          onClick={() => {
+            if (!issuingCertificates) setChooseModalOpen(false);
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1200,
+            background: "rgba(2, 6, 23, 0.72)",
+            backdropFilter: "blur(8px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 560,
+              maxHeight: "84vh",
+              display: "flex",
+              flexDirection: "column",
+              gap: 14,
+              background: "var(--surface)",
+              border: "1px solid var(--line-2)",
+              borderRadius: 18,
+              padding: 20,
+              boxShadow: "0 24px 64px rgba(0, 0, 0, 0.5)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <div>
+                <h3 id="choose-students-title" style={{ margin: 0, fontSize: 17 }}>
+                  Choose Students · {normalizedCertType}
+                </h3>
+                <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  Select verified attendees to receive this certificate &amp; notification
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ibtn sm"
+                aria-label="Close"
+                disabled={issuingCertificates}
+                onClick={() => setChooseModalOpen(false)}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+
+            <div className="ev-edit-fld">
+              <BorderGlow {...MANAGE_FIELD_GLOW} className="ev-fld-glow">
+                <input
+                  type="text"
+                  placeholder="Search by student name or email..."
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                />
+              </BorderGlow>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                fontSize: 12.5,
+              }}
+            >
+              <span className="pill">
+                {chosenStudentIdsList.length} selected
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => {
+                    const next = { ...selectedStudentIds };
+                    for (const s of filteredModalStudents) {
+                      next[s.userId] = true;
+                    }
+                    setSelectedStudentIds(next);
+                  }}
+                >
+                  Select All Visible
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => setSelectedStudentIds({})}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                maxHeight: 340,
+                paddingRight: 4,
+              }}
+            >
+              {filteredModalStudents.length ? (
+                filteredModalStudents.map((p) => {
+                  const checked = Boolean(selectedStudentIds[p.userId]);
+                  const existingCert = activeTypeCertByUserId[p.userId];
+                  return (
+                    <label
+                      key={p.userId}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        padding: "10px 12px",
+                        borderRadius: 12,
+                        border: checked
+                          ? "1px solid var(--accent-line)"
+                          : "1px solid var(--line)",
+                        background: "var(--surface-2)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedStudentIds((prev) => ({
+                              ...prev,
+                              [p.userId]: !prev[p.userId],
+                            }))
+                          }
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                            {p.fullName}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "var(--muted)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {p.email}
+                          </div>
+                        </div>
+                      </div>
+                      {existingCert ? (
+                        <span className="pill ok" style={{ flexShrink: 0 }}>
+                          Sent · {existingCert.certificateCode}
+                        </span>
+                      ) : (
+                        <span className="pill" style={{ flexShrink: 0 }}>
+                          Attended
+                        </span>
+                      )}
+                    </label>
+                  );
+                })
+              ) : (
+                <div className="empty" style={{ padding: 24 }}>
+                  No verified attendees match &ldquo;{studentSearch}&rdquo;.
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 8,
+                paddingTop: 6,
+                borderTop: "1px solid var(--line)",
+              }}
+            >
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={issuingCertificates}
+                onClick={() => setChooseModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn p"
+                disabled={issuingCertificates || chosenStudentIdsList.length === 0}
+                onClick={() => void handleIssueCertificates(chosenStudentIdsList)}
+              >
+                <Icon name="check" />
+                {issuingCertificates
+                  ? "Sending..."
+                  : `Send Selected (${chosenStudentIdsList.length})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

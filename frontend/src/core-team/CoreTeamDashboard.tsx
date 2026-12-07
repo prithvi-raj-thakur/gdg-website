@@ -36,10 +36,12 @@ import {
   createCommunityEvent,
   deleteCommunityEvent,
   fetchCurrentUser,
+  fetchDomainInsights,
   fetchEvents,
   fetchLeaderboard,
   logoutUser,
   type AuthUser,
+  type DomainInsightsResponse,
 } from "@/lib/auth";
 
 function routeFromHash(): CoreRoute {
@@ -59,6 +61,7 @@ export default function CoreTeamDashboard() {
   const [signingOut, setSigningOut] = useState(false);
 
   const [events, setEvents] = useState<CoreEvent[]>([]);
+  const [domainInsights, setDomainInsights] = useState<DomainInsightsResponse | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [builders, setBuilders] = useState<BuilderItem[]>(BUILDERS);
   const [searchQuery, setSearchQuery] = useState("");
@@ -453,10 +456,29 @@ export default function CoreTeamDashboard() {
         // keep domain cached events if backend unavailable
       });
 
+    fetchDomainInsights()
+      .then((insights) => {
+        if (!cancelled) setDomainInsights(insights);
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || cur !== "overview") return;
+    let cancelled = false;
+    fetchDomainInsights()
+      .then((insights) => {
+        if (!cancelled) setDomainInsights(insights);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, cur]);
 
   const go = useCallback(
     (name: CoreRoute) => {
@@ -845,6 +867,7 @@ export default function CoreTeamDashboard() {
             builders={builders}
             upcomingEvents={upcomingEvents}
             allEvents={events}
+            domainInsights={domainInsights}
             onNavigate={go}
             onNewEvent={handleOpenWizard}
             onViewEvent={openEventManage}
@@ -866,6 +889,9 @@ export default function CoreTeamDashboard() {
               const next = events.map((x) => (x.id === updated.id ? updated : x));
               setEvents(next);
               saveStoredEvents(next, undefined, domainName);
+              fetchDomainInsights()
+                .then((insights) => setDomainInsights(insights))
+                .catch(() => {});
             }}
             onToast={toast}
             onNewEvent={handleOpenWizard}
