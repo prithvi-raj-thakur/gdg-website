@@ -5,6 +5,7 @@ import gsap from "gsap";
 import type {
   AchievementsResponse,
   AuthUser,
+  CertificateItem,
   EventsResponse,
   LeaderboardResponse,
 } from "@/lib/auth";
@@ -26,6 +27,7 @@ interface DashboardViewProps {
   leaderboard?: LeaderboardResponse | null;
   achievements?: AchievementsResponse | null;
   events?: EventsResponse | null;
+  certificates?: CertificateItem[];
   onNavigate: (route: UserRoute) => void;
   onToast: (msg: string) => void;
 }
@@ -43,6 +45,7 @@ export function DashboardView({
   leaderboard,
   achievements,
   events,
+  certificates = [],
   onNavigate,
 }: DashboardViewProps) {
   const [swagDot, setSwagDot] = useState(0);
@@ -464,9 +467,63 @@ export function DashboardView({
               View All <Icon name="chev-r" />
             </a>
           </div>
-          <div className="empty" style={{ padding: "32px 12px" }}>
-            No certificates issued yet. Attend verified events to earn official certificates.
-          </div>
+          {certificates.length > 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "4px" }}>
+              {certificates.slice(0, 3).map((cert) => (
+                <button
+                  key={cert.id}
+                  type="button"
+                  onClick={() => onNavigate("certificates")}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                    width: "100%",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    border: "1px solid var(--line, rgba(255,255,255,0.08))",
+                    background: "rgba(255,255,255,0.025)",
+                    color: "inherit",
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {cert.eventTitle}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        opacity: 0.65,
+                        marginTop: "2px",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {cert.eventCategory || cert.certificateType || "Verified Certificate"}
+                      {cert.eventDate ? ` · ${cert.eventDate}` : ""}
+                    </div>
+                  </div>
+                  <Icon name="chev-r" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="empty" style={{ padding: "32px 12px" }}>
+              No certificates issued yet. Attend verified events to earn official certificates.
+            </div>
+          )}
         </Card>
 
         <Card className="c5 r6" dataK="dev">

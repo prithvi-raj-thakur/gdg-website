@@ -152,6 +152,7 @@ export function LeaderboardView({
   // Full GSAP choreography: bars rise bottom->up -> avatars -> names/XP -> crown (and vice versa on tab switch)
   useLayoutEffect(() => {
     if (!active) return;
+    switchingRef.current = false;
     const root = rootRef.current;
     if (!root) return;
     const reduce =
@@ -161,60 +162,62 @@ export function LeaderboardView({
 
     crownFloatRef.current?.kill();
 
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
+    let ctx: gsap.Context | null = null;
+    const rafId = requestAnimationFrame(() => {
+      ctx = gsap.context(() => {
+        const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
 
-      // 1. Bars (pedestals) rise from bottom up
+      // 1. Bars (pedestals) gentle rise without hiding
       const pedestals = root.querySelectorAll(".lb-pedestal");
       if (pedestals.length) {
+        gsap.set(pedestals, { clearProps: "transform,opacity" });
         tl.fromTo(
           pedestals,
-          { scaleY: 0, opacity: 0.35 },
+          { scaleY: 0.85 },
           {
             scaleY: 1,
-            opacity: 1,
             transformOrigin: "50% 100%",
-            duration: 0.72,
-            stagger: { each: 0.08, from: "edges" },
-            clearProps: "transform,opacity",
+            duration: 0.45,
+            stagger: { each: 0.05, from: "edges" },
+            clearProps: "transform",
           },
-          0.04
+          0
         );
       }
 
-      // 2. Avatars (images) land on the risen bars
+      // 2. Avatars (images) subtle settle without opacity: 0
       const podAvs = root.querySelectorAll(".lb-pod-av");
       if (podAvs.length) {
+        gsap.set(podAvs, { clearProps: "transform,opacity" });
         tl.fromTo(
           podAvs,
-          { y: -28, scale: 0.45, opacity: 0 },
+          { y: -10, scale: 0.92 },
           {
             y: 0,
             scale: 1,
-            opacity: 1,
-            duration: 0.65,
-            stagger: 0.08,
-            ease: "back.out(1.9)",
-            clearProps: "transform,opacity",
+            duration: 0.45,
+            stagger: 0.05,
+            ease: "back.out(1.4)",
+            clearProps: "transform",
           },
-          0.56
+          0.05
         );
       }
 
       // 3. Names & XP counters reveal with avatars
       const podIdents = root.querySelectorAll(".lb-pod-identity");
       if (podIdents.length) {
+        gsap.set(podIdents, { clearProps: "transform,opacity" });
         tl.fromTo(
           podIdents,
-          { y: 12, opacity: 0 },
+          { y: 8 },
           {
             y: 0,
-            opacity: 1,
-            duration: 0.5,
-            stagger: 0.06,
-            clearProps: "transform,opacity",
+            duration: 0.45,
+            stagger: 0.05,
+            clearProps: "transform",
           },
-          0.68
+          0.1
         );
       }
 
@@ -235,17 +238,17 @@ export function LeaderboardView({
       // 4. Crown drops onto #1 last, then floats gently
       const crown = root.querySelector(".lb-pod-crown");
       if (crown) {
+        gsap.set(crown, { clearProps: "transform,opacity" });
         tl.fromTo(
           crown,
-          { y: -24, scale: 0, rotation: -32, opacity: 0 },
+          { y: -10, scale: 0.85, rotation: -12 },
           {
             y: 0,
             scale: 1,
             rotation: 0,
-            opacity: 1,
-            duration: 0.62,
-            ease: "back.out(2.5)",
-            clearProps: "transform,opacity",
+            duration: 0.55,
+            ease: "back.out(1.8)",
+            clearProps: "transform",
             onComplete: () => {
               crownFloatRef.current = gsap.to(crown, {
                 y: -3.5,
@@ -256,7 +259,7 @@ export function LeaderboardView({
               });
             },
           },
-          1.02
+          0.15
         );
       }
 
@@ -312,11 +315,13 @@ export function LeaderboardView({
           0.3
         );
       }
-    }, root);
+      }, root);
+    });
 
     return () => {
+      cancelAnimationFrame(rafId);
       crownFloatRef.current?.kill();
-      ctx.revert();
+      ctx?.revert();
     };
   }, [active, lbTab, entries.length]);
 

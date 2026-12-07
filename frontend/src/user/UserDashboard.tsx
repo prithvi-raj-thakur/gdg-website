@@ -1359,6 +1359,7 @@ export default function UserDashboard() {
             leaderboard={leaderboardData}
             achievements={achievementsData}
             events={eventsData}
+            certificates={myCertificates}
             onNavigate={go}
             onToast={toast}
           />
