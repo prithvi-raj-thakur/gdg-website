@@ -4,6 +4,7 @@ import com.example.backend.config.AdminSeedInitializer;
 import com.example.backend.config.AppProperties;
 import com.example.backend.controller.AdminCoreTeamAuthController;
 import com.example.backend.controller.AdminCoreTeamController;
+import com.example.backend.controller.CertificateController;
 import com.example.backend.controller.EventController;
 import com.example.backend.domain.AppUser;
 import com.example.backend.domain.CoreTeamStatus;
@@ -36,6 +37,7 @@ class AdminAndCoreTeamTests {
     @Autowired private AdminSeedInitializer adminSeedInitializer;
     @Autowired private AppProperties appProperties;
     @Autowired private EventController eventController;
+    @Autowired private CertificateController certificateController;
 
     @Test
     void adminSeedLoginAndCoreTeamDashboardApprovalFlow() throws Exception {
@@ -219,6 +221,7 @@ class AdminAndCoreTeamTests {
                 null,
                 1,
                 null,
+                null,
                 List.of(new EventController.SpeakerDto("Dr. Ananya Roy", "GDE AI"))
             )
         ).getBody();
@@ -286,6 +289,80 @@ class AdminAndCoreTeamTests {
             () -> eventController.register(p2Auth, fullEventId)
         );
         assertEquals("EVENT_FULL", fullEx.getCode());
+
+        // Core Team can close registration while keeping event visible
+        var closedEv = eventController.updateEvent(
+            coreAuth,
+            fullEventId,
+            new EventController.UpdateCommunityEventRequest(null, null, null, null, null, null, null, null, true, true, null)
+        ).getBody();
+        assertNotNull(closedEv);
+        assertTrue(closedEv.registrationClosed());
+
+        ApiException closedEx = assertThrows(
+            ApiException.class,
+            () -> eventController.register(p2Auth, fullEventId)
+        );
+        assertEquals("REGISTRATION_CLOSED", closedEx.getCode());
+
+        // Attendance marking: award XP once, prevent double XP on repeat save, revoke on unmark, re-award on re-mark
+        UUID p1Id = participant.getId();
+        eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of(p1Id)));
+        assertEquals(50, userRepository.findById(p1Id).orElseThrow().getTotalXp());
+
+        // Save a second time: no double XP
+        eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of(p1Id)));
+        assertEquals(50, userRepository.findById(p1Id).orElseThrow().getTotalXp());
+
+        // Unmark attendance: XP removed
+        eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of()));
+        assertEquals(0, userRepository.findById(p1Id).orElseThrow().getTotalXp());
+
+        // Re-mark attendance: XP assigned again
+        eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of(p1Id)));
+        assertEquals(50, userRepository.findById(p1Id).orElseThrow().getTotalXp());
+
+        // Certificate issuance to verified attended participant + public QR verification
+        var issuedRes = certificateController.issueEventCertificates(
+            coreAuth,
+            fullEventId,
+            new CertificateController.IssueCertificatesRequest(null, 50, 52, "#0f172a", 100, "bottom-right", null)
+        ).getBody();
+        assertNotNull(issuedRes);
+        assertEquals(1, issuedRes.issuedCount());
+        assertEquals(1, issuedRes.attendedCount());
+        String certCode = issuedRes.certificates().get(0).certificateCode();
+        assertNotNull(certCode);
+
+        // Re-issuing updates cleanly without duplicating or changing certificateCode
+        var reIssuedRes = certificateController.issueEventCertificates(
+            coreAuth,
+            fullEventId,
+            new CertificateController.IssueCertificatesRequest(
+                "data:image/png;base64,iVBORw0KGgo=",
+                48,
+                55,
+                "#1a73e8",
+                110,
+                "bottom-left",
+                null
+            )
+        ).getBody();
+        assertNotNull(reIssuedRes);
+        assertEquals(1, reIssuedRes.certificates().size());
+        assertEquals(certCode, reIssuedRes.certificates().get(0).certificateCode());
+
+        var myCerts = certificateController.myCertificates(participantAuth).getBody();
+        assertNotNull(myCerts);
+        assertEquals(1, myCerts.size());
+        assertEquals(certCode, myCerts.get(0).certificateCode());
+        assertEquals("#1a73e8", myCerts.get(0).nameColor());
+
+        var verified = certificateController.verifyCertificate(certCode).getBody();
+        assertNotNull(verified);
+        assertTrue(verified.valid());
+        assertEquals("Sayan Ghosh", verified.recipientName());
+        assertEquals("GDG on Campus NSEC", verified.issuer());
 
         var afterDelAnn = eventController.deleteAnnouncement(
             coreAuth,

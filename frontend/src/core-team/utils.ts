@@ -274,6 +274,7 @@ export function apiEventToCoreEvent(item: CommunityEventItem): CoreEvent {
         ? item.participantLimit
         : undefined,
     registeredCount: item.registeredCount ?? 0,
+    registrationClosed: Boolean(item.registrationClosed),
     date: dateStr,
     time: item.eventTime || derivedTime,
     dur: item.duration || "1 hour",

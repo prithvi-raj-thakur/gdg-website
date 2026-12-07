@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -127,6 +128,50 @@ public class XpService {
         }
 
         return awarded ? userRepository.save(user) : user;
+    }
+
+    /**
+     * Unmarks a participant's event attendance and revokes the previously awarded event XP.
+     */
+    @Transactional
+    public AppUser revokeEventAttendance(UUID eventId, UUID userId) {
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        registrationRepository.findByUserIdAndEventId(userId, eventId).ifPresent(registration -> {
+            if (registration.isAttended()) {
+                registration.setAttended(false);
+                registration.setAttendedAt(null);
+                registrationRepository.save(registration);
+            }
+        });
+
+        String awardKey = user.getId() + ":EVENT:" + eventId;
+        xpTransactionRepository.findByAwardKey(awardKey).ifPresent(tx -> {
+            user.setTotalXp(Math.max(0, user.getTotalXp() - Math.max(0, tx.getAmount())));
+            userRepository.save(user);
+            xpTransactionRepository.delete(tx);
+            xpTransactionRepository.flush();
+        });
+
+        return user;
+    }
+
+    /**
+     * Synchronizes attendance for all registered participants of an event.
+     * Awards XP idempotently for marked participants and revokes XP for unmarked ones.
+     */
+    @Transactional
+    public void syncEventAttendance(UUID eventId, Set<UUID> attendedUserIds) {
+        List<EventRegistration> regs = registrationRepository.findAllByEventIdWithUserOrderByRegisteredAtAsc(eventId);
+        for (EventRegistration reg : regs) {
+            UUID uid = reg.getUser().getId();
+            if (attendedUserIds.contains(uid)) {
+                awardEventAttendance(eventId, uid);
+            } else {
+                revokeEventAttendance(eventId, uid);
+            }
+        }
     }
 
     /**

@@ -64,6 +64,59 @@ export interface CoreTeamRequestItem {
   createdAt: string;
 }
 
+export type QrPositionOption = "bottom-right" | "bottom-left" | "bottom-center" | "top-right";
+
+export interface CertificateItem {
+  id: string;
+  certificateCode: string;
+  eventId: string;
+  userId: string;
+  recipientName: string;
+  recipientDepartment?: string | null;
+  recipientYear?: string | null;
+  eventTitle: string;
+  eventCategory?: string | null;
+  coreTeamDomain?: string | null;
+  eventDate: string;
+  templateImage?: string | null;
+  nameX: number;
+  nameY: number;
+  nameColor: string;
+  fontScale: number;
+  qrPosition: QrPositionOption | string;
+  issuedAt: string;
+}
+
+export interface IssueCertificatesPayload {
+  templateImage?: string | null;
+  nameX?: number;
+  nameY?: number;
+  nameColor?: string;
+  fontScale?: number;
+  qrPosition?: QrPositionOption;
+  userIds?: string[];
+}
+
+export interface IssueCertificatesResponse {
+  issuedCount: number;
+  attendedCount: number;
+  certificates: CertificateItem[];
+}
+
+export interface CertificateVerificationItem {
+  valid: boolean;
+  certificateCode: string;
+  recipientName: string;
+  recipientDepartment?: string | null;
+  recipientYear?: string | null;
+  eventTitle: string;
+  eventCategory?: string | null;
+  coreTeamDomain?: string | null;
+  eventDate: string;
+  issuedAt: string;
+  issuer: string;
+}
+
 export interface LeaderboardEntry {
   userId: string;
   rank: number;
@@ -118,6 +171,7 @@ export interface UpdateCommunityEventPayload {
   clearRegistrationDeadline?: boolean;
   participantLimit?: number;
   clearParticipantLimit?: boolean;
+  registrationClosed?: boolean;
   speakers?: Array<{ name: string; role: string }>;
 }
 
@@ -136,6 +190,7 @@ export interface CommunityEventItem {
   registrationDeadline?: string | null;
   participantLimit?: number | null;
   registeredCount?: number;
+  registrationClosed?: boolean;
   keyPoints?: string[];
   speakers?: Array<{ name: string; role: string }>;
   announcements?: EventAnnouncementItem[];
@@ -465,6 +520,19 @@ export async function fetchEventParticipants(
   );
 }
 
+export async function saveEventAttendance(
+  eventId: string,
+  attendedUserIds: string[]
+): Promise<EventParticipantItem[]> {
+  return requestJson<EventParticipantItem[]>(
+    `/api/events/${encodeURIComponent(eventId)}/attendance`,
+    {
+      method: "POST",
+      body: JSON.stringify({ attendedUserIds }),
+    }
+  );
+}
+
 export async function updateCommunityEvent(
   eventId: string,
   payload: UpdateCommunityEventPayload
@@ -517,6 +585,41 @@ export async function unregisterFromEvent(eventId: string): Promise<{ registered
 
 export async function fetchAchievements(): Promise<AchievementsResponse> {
   return requestJson<AchievementsResponse>("/api/achievements", { method: "GET" });
+}
+
+export async function fetchMyCertificates(): Promise<CertificateItem[]> {
+  return requestJson<CertificateItem[]>("/api/certificates/my", { method: "GET" });
+}
+
+export async function fetchEventCertificates(
+  eventId: string
+): Promise<CertificateItem[]> {
+  return requestJson<CertificateItem[]>(
+    `/api/certificates/event/${encodeURIComponent(eventId)}`,
+    { method: "GET" }
+  );
+}
+
+export async function issueEventCertificates(
+  eventId: string,
+  payload: IssueCertificatesPayload
+): Promise<IssueCertificatesResponse> {
+  return requestJson<IssueCertificatesResponse>(
+    `/api/certificates/event/${encodeURIComponent(eventId)}/issue`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function verifyCertificateByCode(
+  code: string
+): Promise<CertificateVerificationItem> {
+  return requestJson<CertificateVerificationItem>(
+    `/api/certificates/verify/${encodeURIComponent(code.trim())}`,
+    { method: "GET" }
+  );
 }
 
 export async function loginAdmin(

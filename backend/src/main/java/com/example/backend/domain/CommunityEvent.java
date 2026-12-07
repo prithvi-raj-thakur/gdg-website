@@ -55,6 +55,9 @@ public class CommunityEvent {
     @Column(name = "participant_limit")
     private Integer participantLimit;
 
+    @Column(name = "registration_closed", nullable = false, columnDefinition = "boolean default false")
+    private boolean registrationClosed = false;
+
     @Column(name = "key_points", columnDefinition = "TEXT")
     private String keyPoints;
 

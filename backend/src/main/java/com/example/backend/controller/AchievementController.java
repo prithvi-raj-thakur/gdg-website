@@ -7,6 +7,7 @@ import com.example.backend.domain.XpSourceType;
 import com.example.backend.exception.ApiException;
 import com.example.backend.repository.AppUserRepository;
 import com.example.backend.repository.CustomBadgeRepository;
+import com.example.backend.repository.EventCertificateRepository;
 import com.example.backend.repository.EventRegistrationRepository;
 import com.example.backend.repository.UserBadgeAwardRepository;
 import com.example.backend.repository.XpTransactionRepository;
@@ -73,6 +74,7 @@ public class AchievementController {
     private final CustomBadgeRepository badgeRepository;
     private final UserBadgeAwardRepository badgeAwardRepository;
     private final EventRegistrationRepository registrationRepository;
+    private final EventCertificateRepository certificateRepository;
     private final XpTransactionRepository xpTransactionRepository;
 
     public AchievementController(
@@ -81,6 +83,7 @@ public class AchievementController {
         CustomBadgeRepository badgeRepository,
         UserBadgeAwardRepository badgeAwardRepository,
         EventRegistrationRepository registrationRepository,
+        EventCertificateRepository certificateRepository,
         XpTransactionRepository xpTransactionRepository
     ) {
         this.userRepository = userRepository;
@@ -88,6 +91,7 @@ public class AchievementController {
         this.badgeRepository = badgeRepository;
         this.badgeAwardRepository = badgeAwardRepository;
         this.registrationRepository = registrationRepository;
+        this.certificateRepository = certificateRepository;
         this.xpTransactionRepository = xpTransactionRepository;
     }
 
@@ -136,6 +140,7 @@ public class AchievementController {
 
         long earnedCount = badgeDtos.stream().filter(BadgeDto::earned).count();
         long eventsAttended = registrationRepository.countByUserIdAndAttendedTrue(user.getId());
+        long certificatesCount = certificateRepository.countByUserId(user.getId());
 
         return ResponseEntity.ok(new AchievementsResponse(
             progress.totalXp(),
@@ -149,7 +154,7 @@ public class AchievementController {
             earnedCount,
             badgeDtos.size(),
             eventsAttended,
-            0L,
+            certificatesCount,
             badgeDtos,
             txs
         ));

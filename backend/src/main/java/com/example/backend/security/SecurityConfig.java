@@ -66,6 +66,7 @@ public class SecurityConfig {
                     "/api/auth/admin/login",
                     "/api/auth/logout",
                     "/api/health",
+                    "/api/certificates/verify/**",
                     "/api/profile/github/connect",
                     "/api/profile/github/callback"
                 ).permitAll()

@@ -7,11 +7,14 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface XpTransactionRepository extends JpaRepository<XpTransaction, UUID> {
 
     boolean existsByAwardKey(String awardKey);
+
+    Optional<XpTransaction> findByAwardKey(String awardKey);
 
     List<XpTransaction> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
 

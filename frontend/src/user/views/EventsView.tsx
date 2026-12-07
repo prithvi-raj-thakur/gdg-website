@@ -79,7 +79,7 @@ function isEventUpcoming(e: CommunityEventItem): boolean {
 
 function getRegistrationBlockReason(e: CommunityEventItem): "closed" | "full" | null {
   if (e.attended || e.registered) return null;
-  if (!isEventUpcoming(e)) return "closed";
+  if (!isEventUpcoming(e) || e.registrationClosed) return "closed";
   if (e.registrationDeadline) {
     const dl = new Date(e.registrationDeadline);
     if (!Number.isNaN(dl.getTime()) && Date.now() > dl.getTime()) {
@@ -111,6 +111,8 @@ export function EventsView({
   const [localDetailId, setLocalDetailId] = useState<string | null>(null);
   const [formPromptEvent, setFormPromptEvent] =
     useState<CommunityEventItem | null>(null);
+  const [closedNoticeEvent, setClosedNoticeEvent] =
+    useState<CommunityEventItem | null>(null);
 
   const activeDetailId =
     selectedEventId !== undefined ? selectedEventId : localDetailId;
@@ -141,7 +143,8 @@ export function EventsView({
     if (ev.attended) return;
     const blockReason = getRegistrationBlockReason(ev);
     if (blockReason === "closed") {
-      onToast("The registration deadline for this event has passed.");
+      onToast("Registration has been closed.");
+      setClosedNoticeEvent(ev);
       return;
     }
     if (blockReason === "full") {
@@ -224,6 +227,45 @@ export function EventsView({
     </div>
   ) : null;
 
+  const closedNoticeModal = closedNoticeEvent ? (
+    <div
+      className="av-modal-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="evClosedNoticeTitle"
+      onClick={() => setClosedNoticeEvent(null)}
+    >
+      <div className="av-modal" onClick={(ev) => ev.stopPropagation()}>
+        <div className="av-modal-head">
+          <h3 id="evClosedNoticeTitle">Registration Closed</h3>
+          <button
+            type="button"
+            className="av-modal-close"
+            aria-label="Close notice"
+            onClick={() => setClosedNoticeEvent(null)}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+        <p style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 12 }}>
+          {closedNoticeEvent.title}
+        </p>
+        <div className="ev-form-prompt-msg">
+          Registration has been closed.
+        </div>
+        <div className="ev-form-prompt-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setClosedNoticeEvent(null)}
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (activeDetailId) {
     const isDetailUpcoming = detailEvent ? isEventUpcoming(detailEvent) : false;
     const detailDate = detailEvent ? formatDateParts(detailEvent.eventDate) : null;
@@ -268,22 +310,24 @@ export function EventsView({
                     Attended
                   </button>
                 ) : isDetailUpcoming ? (
-                  getRegistrationBlockReason(detailEvent) ? (
+                  getRegistrationBlockReason(detailEvent) === "full" ? (
                     <button type="button" className="btn ghost" disabled>
-                      {getRegistrationBlockReason(detailEvent) === "full"
-                        ? "Event Full"
-                        : "Registration Closed"}
+                      Event Full
                     </button>
                   ) : (
                     <button
                       type="button"
-                      className={`btn${detailEvent.registered ? " done" : ""}`}
+                      className={`btn${detailEvent.registered ? " done" : detailEvent.registrationClosed ? " ghost" : ""}`}
                       onClick={() => handleRegisterClick(detailEvent)}
                     >
                       {detailEvent.registered ? (
                         <>
                           <Icon name="check" />
                           Registered
+                        </>
+                      ) : detailEvent.registrationClosed ? (
+                        <>
+                          Register Now
                         </>
                       ) : (
                         <>
@@ -424,16 +468,14 @@ export function EventsView({
                       Attended
                     </button>
                   ) : isDetailUpcoming ? (
-                    getRegistrationBlockReason(detailEvent) ? (
+                    getRegistrationBlockReason(detailEvent) === "full" ? (
                       <button type="button" className="btn ghost block" disabled>
-                        {getRegistrationBlockReason(detailEvent) === "full"
-                          ? "Event Full"
-                          : "Registration Closed"}
+                        Event Full
                       </button>
                     ) : (
                       <button
                         type="button"
-                        className={`btn block${detailEvent.registered ? " done" : ""}`}
+                        className={`btn block${detailEvent.registered ? " done" : detailEvent.registrationClosed ? " ghost" : ""}`}
                         onClick={() => handleRegisterClick(detailEvent)}
                       >
                         {detailEvent.registered ? (
@@ -530,6 +572,7 @@ export function EventsView({
         )}
 
         {formPromptModal}
+        {closedNoticeModal}
       </section>
     );
   }
@@ -597,16 +640,14 @@ export function EventsView({
                   ) : null}
                 </div>
                 <div className="feat-actions" data-s>
-                  {getRegistrationBlockReason(featured) ? (
+                  {getRegistrationBlockReason(featured) === "full" ? (
                     <button type="button" className="btn ghost" disabled id="regBwg">
-                      {getRegistrationBlockReason(featured) === "full"
-                        ? "Event Full"
-                        : "Registration Closed"}
+                      Event Full
                     </button>
                   ) : (
                     <button
                       type="button"
-                      className={`btn${featured.registered ? " done" : ""}`}
+                      className={`btn${featured.registered ? " done" : featured.registrationClosed ? " ghost" : ""}`}
                       id="regBwg"
                       data-reg={featured.id}
                       onClick={() => handleRegisterClick(featured)}
@@ -763,21 +804,19 @@ export function EventsView({
                           Attended
                         </button>
                       ) : isUpcoming ? (
-                        getRegistrationBlockReason(e) ? (
+                        getRegistrationBlockReason(e) === "full" ? (
                           <button
                             type="button"
                             className="btn ghost sm"
                             disabled
                             onClick={(ev) => ev.stopPropagation()}
                           >
-                            {getRegistrationBlockReason(e) === "full"
-                              ? "Full"
-                              : "Closed"}
+                            Full
                           </button>
                         ) : (
                           <button
                             type="button"
-                            className={`btn sm${e.registered ? " done" : ""}`}
+                            className={`btn sm${e.registered ? " done" : e.registrationClosed ? " ghost" : ""}`}
                             data-reg={e.id}
                             onClick={(ev) => {
                               ev.stopPropagation();
@@ -821,6 +860,7 @@ export function EventsView({
       </div>
 
       {formPromptModal}
+      {closedNoticeModal}
     </section>
   );
 }

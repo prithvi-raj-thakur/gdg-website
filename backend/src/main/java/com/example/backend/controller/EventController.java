@@ -10,6 +10,7 @@ import com.example.backend.repository.AppUserRepository;
 import com.example.backend.repository.CommunityEventRepository;
 import com.example.backend.repository.EventRegistrationRepository;
 import com.example.backend.service.JwtService;
+import com.example.backend.service.XpService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -26,8 +27,10 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -72,6 +75,7 @@ public class EventController {
         Boolean clearRegistrationDeadline,
         @Min(value = 1, message = "Participant limit must be at least 1.") Integer participantLimit,
         Boolean clearParticipantLimit,
+        Boolean registrationClosed,
         List<SpeakerDto> speakers
     ) {}
 
@@ -79,6 +83,10 @@ public class EventController {
         @NotBlank(message = "Announcement message is required.")
         @Size(max = 1000, message = "Announcement must be under 1000 characters.")
         String message
+    ) {}
+
+    public record UpdateAttendanceRequest(
+        List<UUID> attendedUserIds
     ) {}
 
     public record EventItemDto(
@@ -96,6 +104,7 @@ public class EventController {
         Instant registrationDeadline,
         Integer participantLimit,
         long registeredCount,
+        boolean registrationClosed,
         List<String> keyPoints,
         List<SpeakerDto> speakers,
         List<EventAnnouncementDto> announcements,
@@ -168,17 +177,20 @@ public class EventController {
     private final EventRegistrationRepository registrationRepository;
     private final AppUserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final XpService xpService;
 
     public EventController(
         CommunityEventRepository eventRepository,
         EventRegistrationRepository registrationRepository,
         AppUserRepository userRepository,
-        JdbcTemplate jdbcTemplate
+        JdbcTemplate jdbcTemplate,
+        XpService xpService
     ) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
         this.userRepository = userRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.xpService = xpService;
     }
 
     @GetMapping
@@ -271,12 +283,18 @@ public class EventController {
         CommunityEvent event = findEventOrThrow(eventId);
         verifyHostOwnsEvent(host, event);
 
+        List<EventRegistration> regs =
+            registrationRepository.findAllByEventIdWithUserOrderByRegisteredAtAsc(eventId);
+        List<UUID> userIds = regs.stream().map(r -> r.getUser().getId()).distinct().toList();
+        Map<UUID, AppUser> usersById = userIds.isEmpty()
+            ? Map.of()
+            : userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(AppUser::getId, Function.identity(), (a, b) -> a));
+
         AtomicInteger counter = new AtomicInteger(1);
-        List<EventParticipantDto> rows = registrationRepository
-            .findAllByEventIdWithUserOrderByRegisteredAtAsc(eventId)
-            .stream()
+        List<EventParticipantDto> rows = regs.stream()
             .map(reg -> {
-                AppUser u = reg.getUser();
+                AppUser u = usersById.getOrDefault(reg.getUser().getId(), reg.getUser());
                 String ghUser = blankToNull(u.getGithubUsername());
                 String ghUrl = blankToNull(u.getGithubUrl());
                 if (ghUrl == null && ghUser != null) {
@@ -299,6 +317,25 @@ public class EventController {
             .toList();
 
         return ResponseEntity.ok(rows);
+    }
+
+    @PostMapping("/{eventId}/attendance")
+    @Transactional
+    public ResponseEntity<List<EventParticipantDto>> updateAttendance(
+        Authentication authentication,
+        @PathVariable UUID eventId,
+        @RequestBody UpdateAttendanceRequest request
+    ) {
+        AppUser host = requireVerifiedHost(authentication);
+        CommunityEvent event = findEventOrThrow(eventId);
+        verifyHostOwnsEvent(host, event);
+
+        Set<UUID> attendedIds = request.attendedUserIds() != null
+            ? new HashSet<>(request.attendedUserIds())
+            : Set.of();
+        xpService.syncEventAttendance(eventId, attendedIds);
+
+        return listEventParticipants(authentication, eventId);
     }
 
     @PatchMapping("/{eventId}")
@@ -337,6 +374,9 @@ public class EventController {
             event.setParticipantLimit(null);
         } else if (request.participantLimit() != null) {
             event.setParticipantLimit(request.participantLimit());
+        }
+        if (request.registrationClosed() != null) {
+            event.setRegistrationClosed(request.registrationClosed());
         }
         if (request.speakers() != null) {
             List<SpeakerDto> cleanSpeakers = sanitizeSpeakers(request.speakers());
@@ -401,6 +441,7 @@ public class EventController {
         AppUser host = requireVerifiedHost(authentication);
         CommunityEvent event = findEventOrThrow(eventId);
         verifyHostOwnsEvent(host, event);
+        jdbcTemplate.update("DELETE FROM event_certificates WHERE event_id = ?", eventId);
         jdbcTemplate.update("DELETE FROM event_registrations WHERE event_id = ?", eventId);
         eventRepository.delete(event);
         return ResponseEntity.ok(Map.of("deleted", true, "eventId", eventId));
@@ -419,6 +460,13 @@ public class EventController {
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "User session invalid."));
 
         registrationRepository.findByUserIdAndEventId(userId, eventId).orElseGet(() -> {
+            if (event.isRegistrationClosed()) {
+                throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "REGISTRATION_CLOSED",
+                    "Registration has been closed."
+                );
+            }
             if (event.getRegistrationDeadline() != null && Instant.now().isAfter(event.getRegistrationDeadline())) {
                 throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -528,6 +576,7 @@ public class EventController {
             ev.getRegistrationDeadline(),
             ev.getParticipantLimit(),
             registeredCount,
+            ev.isRegistrationClosed(),
             parseStringList(ev.getKeyPoints()),
             parseSpeakers(ev.getSpeakersJson()),
             parseAnnouncements(ev.getAnnouncementsJson()),

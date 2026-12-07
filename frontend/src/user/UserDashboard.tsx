@@ -16,6 +16,7 @@ import { fmtCount, nf, uid } from "./utils";
 import type {
   AchievementsResponse,
   AuthUser,
+  CertificateItem,
   CommunityEventItem,
   EventsResponse,
   LeaderboardResponse,
@@ -25,6 +26,7 @@ import {
   fetchCurrentUser,
   fetchEvents,
   fetchLeaderboard,
+  fetchMyCertificates,
   logoutUser,
   registerForEvent,
   unregisterFromEvent,
@@ -157,6 +159,8 @@ export default function UserDashboard() {
   const [leaderboardData, setLeaderboardData] = useState<LeaderboardResponse | null>(null);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [achievementsData, setAchievementsData] = useState<AchievementsResponse | null>(null);
+  const [myCertificates, setMyCertificates] = useState<CertificateItem[]>([]);
+  const [certificatesLoading, setCertificatesLoading] = useState(true);
   const [eventsData, setEventsData] = useState<EventsResponse | null>(null);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -240,6 +244,12 @@ export default function UserDashboard() {
       const data = await fetchEvents();
       setEventsData(data);
       saveCachedEvents(currentUserIdRef.current, data);
+      fetchMyCertificates()
+        .then((certs) => setMyCertificates(certs))
+        .catch(() => {});
+      fetchAchievements()
+        .then((ach) => setAchievementsData(ach))
+        .catch(() => {});
     } catch {
       // keep existing state on transient failure
     }
@@ -294,6 +304,17 @@ export default function UserDashboard() {
       })
       .catch(() => {
         // keep existing state on transient failure
+      });
+
+    fetchMyCertificates()
+      .then((certs) => {
+        if (!cancelled) {
+          setMyCertificates(certs);
+          setCertificatesLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCertificatesLoading(false);
       });
 
     const onVisibility = () => {
@@ -1377,7 +1398,12 @@ export default function UserDashboard() {
             onToast={toast}
           />
 
-          <CertificatesView active={cur === "certificates"} onToast={toast} />
+          <CertificatesView
+            active={cur === "certificates"}
+            certificates={myCertificates}
+            loading={certificatesLoading}
+            onToast={toast}
+          />
 
           <LeaderboardView
             active={cur === "leaderboard"}
