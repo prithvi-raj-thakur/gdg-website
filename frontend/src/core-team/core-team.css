@@ -604,7 +604,7 @@
         }
 
         .tswitch button[aria-pressed="true"] {
-            color: #fff;
+            color: #8ab4f8;
         }
 
         [data-theme="light"] .tswitch button[aria-pressed="true"] {
@@ -620,9 +620,9 @@
             height: 32px;
             border-radius: 8px;
             --k: .3;
-            background: linear-gradient(180deg, #0b1020, #05070d);
-            border: 1px solid rgba(255, 255, 255, .12);
-            box-shadow: var(--glow);
+            background: linear-gradient(180deg, rgba(66, 133, 244, .28), rgba(66, 133, 244, .14));
+            border: 1px solid rgba(138, 180, 248, .45);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 4px 12px rgba(66, 133, 244, .25);
         }
 
         [data-theme="light"] .tswitch .thumb {

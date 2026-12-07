@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import type { DomainInsightsResponse } from "@/lib/auth";
 import { EventRow } from "../components/EventRow";
 import { Icon } from "../components/SvgSymbols";
@@ -36,6 +37,7 @@ export function OverviewSection({
 }: OverviewSectionProps) {
   const [chartMode, setChartMode] = useState<"daily" | "cumulative">("daily");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const overviewRef = useRef<HTMLElement | null>(null);
 
   const totalRegistrations =
     domainInsights?.totalRegistrations ??
@@ -80,12 +82,12 @@ export function OverviewSection({
   );
 
   const chartGeometry = useMemo(() => {
-    const W = 760;
-    const H = 210;
-    const padL = 38;
-    const padR = 22;
-    const padT = 22;
-    const padB = 34;
+    const W = 380;
+    const H = 240;
+    const padL = 28;
+    const padR = 14;
+    const padT = 28;
+    const padB = 30;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
@@ -139,8 +141,78 @@ export function OverviewSection({
       ? chartGeometry.points[hoveredIdx]
       : chartGeometry.points[chartGeometry.points.length - 1] ?? null;
 
+  useEffect(() => {
+    const root = overviewRef.current;
+    if (!root) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ctx = gsap.context(() => {
+      const bars = root.querySelectorAll(".ov-bar");
+      if (bars.length) {
+        gsap.fromTo(
+          bars,
+          { opacity: 0 },
+          {
+            opacity: 1,
+            duration: 0.45,
+            stagger: 0.04,
+            ease: "power2.out",
+            clearProps: "opacity",
+          }
+        );
+      }
+      const segs = root.querySelectorAll(".ov-seg");
+      if (segs.length) {
+        gsap.fromTo(
+          segs,
+          { opacity: 0.15 },
+          {
+            opacity: 1,
+            duration: 0.35,
+            stagger: 0.025,
+            ease: "power2.out",
+            clearProps: "opacity",
+          }
+        );
+      }
+      const vals = root.querySelectorAll(".ov-bar-val");
+      if (vals.length) {
+        gsap.fromTo(
+          vals,
+          { opacity: 0, y: 6 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.5,
+            stagger: 0.045,
+            delay: 0.15,
+            ease: "power3.out",
+            clearProps: "transform,opacity",
+          }
+        );
+      }
+      const progs = root.querySelectorAll(".ov-prog-fill");
+      if (progs.length) {
+        gsap.fromTo(
+          progs,
+          { scaleX: 0 },
+          {
+            scaleX: 1,
+            transformOrigin: "0% 50%",
+            duration: 0.75,
+            stagger: 0.06,
+            ease: "expo.out",
+            clearProps: "transform",
+          }
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [active, chartMode, chartGeometry.points.length, topEvents.length, topStudents.length]);
+
   return (
-    <section className={`view${active ? " on" : ""}`} data-view="overview">
+    <section ref={overviewRef} className={`view${active ? " on" : ""}`} data-view="overview">
       <div className="page-head">
         <div>
           <h1 id="greet">
@@ -185,39 +257,44 @@ export function OverviewSection({
 
         <div className="card stat c3 s4" data-k="stat">
           <svg
-            viewBox="0 0 180 100"
-            width="156"
-            height="86"
+            viewBox="0 0 180 108"
+            width="164"
+            height="96"
             role="img"
             aria-label={`${participationPct}% attended (${totalAttended} of ${totalRegistrations})`}
             style={{ overflow: "visible", display: "block" }}
           >
-            <defs>
-              <linearGradient id="ov-part-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#4285F4" />
-                <stop offset="100%" stopColor="#34A853" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M 18 86 A 72 72 0 0 1 162 86"
-              fill="none"
-              stroke="var(--line-2)"
-              strokeWidth="12"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 18 86 A 72 72 0 0 1 162 86"
-              fill="none"
-              stroke="url(#ov-part-grad)"
-              strokeWidth="12"
-              strokeLinecap="round"
-              strokeDasharray={semiArcLen}
-              strokeDashoffset={semiOffset}
-              style={{ transition: "stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)" }}
-            />
+            {Array.from({ length: 22 }, (_, idx) => {
+              const totalSegs = 22;
+              const activeSegs = Math.round((participationPct / 100) * totalSegs);
+              const isActive = idx < activeSegs;
+              const angleDeg = -195 + (idx / (totalSegs - 1)) * 210;
+              const rad = (angleDeg * Math.PI) / 180;
+              const cx = 90;
+              const cy = 84;
+              const rIn = 52;
+              const rOut = 72;
+              const x1 = cx + Math.cos(rad) * rIn;
+              const y1 = cy + Math.sin(rad) * rIn;
+              const x2 = cx + Math.cos(rad) * rOut;
+              const y2 = cy + Math.sin(rad) * rOut;
+              return (
+                <line
+                  key={idx}
+                  className={isActive ? "ov-seg" : undefined}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={isActive ? "#4285F4" : "rgba(255,255,255,0.12)"}
+                  strokeWidth="5.5"
+                  strokeLinecap="round"
+                />
+              );
+            })}
             <text
               x="90"
-              y="72"
+              y="74"
               textAnchor="middle"
               fill="var(--text)"
               fontSize="24"
@@ -228,10 +305,10 @@ export function OverviewSection({
             </text>
             <text
               x="90"
-              y="92"
+              y="93"
               textAnchor="middle"
               fill="var(--muted)"
-              fontSize="11.5"
+              fontSize="11"
               fontWeight="600"
             >
               {nf(totalAttended)}/{nf(totalRegistrations)} participated
@@ -250,96 +327,15 @@ export function OverviewSection({
           <span className="lbl">Total Events</span>
         </div>
 
-        <div className="card c8" data-k="list">
-          <div className="head">
-            <h3>Upcoming Chapter Events</h3>
-            <a
-              href="#/events"
-              className="link"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("events");
-              }}
-            >
-              View All <Icon name="chev-r" />
-            </a>
-          </div>
-          <div id="ovEvents">
-            {upcomingEvents.length ? (
-              upcomingEvents.slice(0, 3).map((ev) => (
-                <EventRow
-                  key={ev.id}
-                  ev={ev}
-                  index={Math.max(0, allEvents.indexOf(ev))}
-                  onView={onViewEvent}
-                />
-              ))
-            ) : (
-              <div className="empty" style={{ padding: "44px 20px" }}>
-                No community events scheduled yet.
-                <br />
-                <button type="button" className="btn" onClick={onNewEvent}>
-                  <Icon name="plus" />
-                  Create Event
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="card c4" data-k="list">
-          <div className="head">
-            <h3>Top Campus Builders</h3>
-            <a
-              href="#/leaderboard"
-              className="link"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("leaderboard");
-              }}
-            >
-              Full Board <Icon name="chev-r" />
-            </a>
-          </div>
-          <div id="ovTop">
-            {builders.map((b, i) => {
-              const h = hue(b.n);
-              return (
-                <div key={`${b.n}-${i}`} className="row-i brow">
-                  <span className="rk">#{i + 1}</span>
-                  <span
-                    className="av sm"
-                    style={{ background: `var(--${h}-bg)`, color: `var(--${h})` }}
-                  >
-                    {b.n.charAt(0).toUpperCase()}
-                  </span>
-                  <div className="tx">
-                    <b style={{ fontSize: 13.5 }}>{b.n}</b>
-                    <span className="lv">
-                      Lv.{b.lv ?? 1} · {b.levelName || "Curious Spark"}
-                    </span>
-                  </div>
-                  <span className="xpv">{nf(b.xp)} XP</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="card c12" data-k="list">
-          <div className="head" style={{ flexWrap: "wrap", gap: 10 }}>
+        <div className="card c4" data-k="list" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          <div className="head" style={{ flexWrap: "wrap", gap: 8 }}>
             <div>
               <h3>Registrations Over Time</h3>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                Registration trend across all {domainName} events
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {domainName} registration trend
               </span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {activePoint && (
-                <span className="pill ok">
-                  {activePoint.label}: {nf(activePoint.val)} reg.
-                </span>
-              )}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <button
                 type="button"
                 className={chartMode === "daily" ? "btn p sm" : "btn ghost sm"}
@@ -358,20 +354,18 @@ export function OverviewSection({
           </div>
 
           {chartGeometry.points.length ? (
-            <div style={{ width: "100%", overflowX: "auto" }}>
+            <div style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+              {activePoint && (
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+                  {activePoint.label}: <strong style={{ color: "#8ab4f8" }}>{nf(activePoint.val)} reg.</strong>
+                </div>
+              )}
               <svg
                 viewBox={`0 0 ${chartGeometry.W} ${chartGeometry.H}`}
-                style={{ width: "100%", minWidth: 520, height: "auto", display: "block" }}
+                style={{ width: "100%", height: "auto", display: "block" }}
                 role="img"
                 aria-label="Registrations over time chart"
               >
-                <defs>
-                  <linearGradient id="reg-area-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4285F4" stopOpacity="0.38" />
-                    <stop offset="100%" stopColor="#4285F4" stopOpacity="0.02" />
-                  </linearGradient>
-                </defs>
-
                 {[0, 0.5, 1].map((tick) => {
                   const y =
                     chartGeometry.padT +
@@ -400,21 +394,19 @@ export function OverviewSection({
                   );
                 })}
 
-                {chartGeometry.areaPath && (
-                  <path d={chartGeometry.areaPath} fill="url(#reg-area-grad)" />
-                )}
-                {chartGeometry.linePath && (
-                  <path
-                    d={chartGeometry.linePath}
-                    fill="none"
-                    stroke="#60a5fa"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                  />
-                )}
-
                 {chartGeometry.points.map((pt, idx) => {
                   const isFocused = hoveredIdx === idx;
+                  const plotBottom = chartGeometry.H - chartGeometry.padB;
+                  const barH = Math.max(pt.val > 0 ? 6 : 2, plotBottom - pt.y);
+                  const barW = Math.min(
+                    32,
+                    Math.max(
+                      12,
+                      ((chartGeometry.W - chartGeometry.padL - chartGeometry.padR) /
+                        Math.max(1, chartGeometry.points.length)) *
+                        0.48
+                    )
+                  );
                   const showLabel =
                     chartGeometry.points.length <= 10 ||
                     idx === 0 ||
@@ -428,24 +420,26 @@ export function OverviewSection({
                       onMouseEnter={() => setHoveredIdx(idx)}
                       onMouseLeave={() => setHoveredIdx(null)}
                     >
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isFocused ? 6.5 : 4.2}
-                        fill={isFocused ? "#34A853" : "#60a5fa"}
-                        stroke="var(--surface)"
-                        strokeWidth="2"
+                      <rect
+                        className="ov-bar"
+                        x={pt.x - barW / 2}
+                        y={plotBottom - barH}
+                        width={barW}
+                        height={barH}
+                        rx="5"
+                        fill={pt.val > 0 ? (isFocused ? "#93c5fd" : "#4285F4") : "rgba(255,255,255,0.08)"}
                       />
-                      {isFocused && (
+                      {(pt.val > 0 || isFocused) && (
                         <text
+                          className="ov-bar-val"
                           x={pt.x}
-                          y={Math.max(14, pt.y - 11)}
+                          y={Math.max(14, plotBottom - barH - 7)}
                           textAnchor="middle"
-                          fill="var(--text)"
-                          fontSize="11.5"
-                          fontWeight="700"
+                          fill={isFocused ? "#ffffff" : "#8ab4f8"}
+                          fontSize="11"
+                          fontWeight="600"
                         >
-                          {pt.val}
+                          {pt.val > 0 ? `+${pt.val}` : pt.val}
                         </text>
                       )}
                       {showLabel && (
@@ -454,9 +448,9 @@ export function OverviewSection({
                           y={chartGeometry.H - 10}
                           textAnchor="middle"
                           fill="var(--muted)"
-                          fontSize="11"
+                          fontSize="10"
                         >
-                          {pt.label}
+                          {pt.label.toUpperCase()}
                         </text>
                       )}
                     </g>
@@ -471,7 +465,7 @@ export function OverviewSection({
           )}
         </div>
 
-        <div className="card c6" data-k="list">
+        <div className="card c4" data-k="list" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
           <div className="head">
             <h3>Top 5 Best Events</h3>
             <span className="pill">By Registrations</span>
@@ -527,11 +521,12 @@ export function OverviewSection({
                       }}
                     >
                       <div
+                        className="ov-prog-fill"
                         style={{
                           width: `${ev.registeredCount > 0 ? pct : 0}%`,
                           height: "100%",
                           borderRadius: 999,
-                          background: "linear-gradient(90deg, #4285F4, #34A853)",
+                          background: "#4285F4",
                         }}
                       />
                     </div>
@@ -546,7 +541,7 @@ export function OverviewSection({
           )}
         </div>
 
-        <div className="card c6" data-k="list">
+        <div className="card c4" data-k="list" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
           <div className="head">
             <h3>Top 5 Active Students</h3>
             <span className="pill">{domainName}</span>
@@ -599,11 +594,12 @@ export function OverviewSection({
                       }}
                     >
                       <div
+                        className="ov-prog-fill"
                         style={{
                           width: `${pct}%`,
                           height: "100%",
                           borderRadius: 999,
-                          background: "linear-gradient(90deg, #8b5cf6, #4285F4)",
+                          background: "#4285F4",
                         }}
                       />
                     </div>
