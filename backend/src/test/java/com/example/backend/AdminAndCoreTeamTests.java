@@ -4,8 +4,10 @@ import com.example.backend.config.AdminSeedInitializer;
 import com.example.backend.config.AppProperties;
 import com.example.backend.controller.AdminCoreTeamAuthController;
 import com.example.backend.controller.AdminCoreTeamController;
+import com.example.backend.controller.AdminOverviewController;
 import com.example.backend.controller.CertificateController;
 import com.example.backend.controller.EventController;
+import com.example.backend.controller.NotificationController;
 import com.example.backend.domain.AppUser;
 import com.example.backend.domain.CoreTeamStatus;
 import com.example.backend.domain.UserRole;
@@ -34,10 +36,12 @@ class AdminAndCoreTeamTests {
     @Autowired private AppUserRepository userRepository;
     @Autowired private AdminCoreTeamAuthController authController;
     @Autowired private AdminCoreTeamController adminController;
+    @Autowired private AdminOverviewController adminOverviewController;
     @Autowired private AdminSeedInitializer adminSeedInitializer;
     @Autowired private AppProperties appProperties;
     @Autowired private EventController eventController;
     @Autowired private CertificateController certificateController;
+    @Autowired private NotificationController notificationController;
 
     @Test
     void adminSeedLoginAndCoreTeamDashboardApprovalFlow() throws Exception {
@@ -322,11 +326,11 @@ class AdminAndCoreTeamTests {
         eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of(p1Id)));
         assertEquals(50, userRepository.findById(p1Id).orElseThrow().getTotalXp());
 
-        // Certificate issuance to verified attended participant + public QR verification
+        // Certificate issuance to verified attended participant + public QR verification + multi-type + automatic notifications
         var issuedRes = certificateController.issueEventCertificates(
             coreAuth,
             fullEventId,
-            new CertificateController.IssueCertificatesRequest(null, 50, 52, "#0f172a", 100, "bottom-right", null)
+            new CertificateController.IssueCertificatesRequest("Participation", null, 50, 52, "#0f172a", 100, "bottom-right", null)
         ).getBody();
         assertNotNull(issuedRes);
         assertEquals(1, issuedRes.issuedCount());
@@ -339,6 +343,7 @@ class AdminAndCoreTeamTests {
             coreAuth,
             fullEventId,
             new CertificateController.IssueCertificatesRequest(
+                "Participation",
                 "data:image/png;base64,iVBORw0KGgo=",
                 48,
                 55,
@@ -352,17 +357,76 @@ class AdminAndCoreTeamTests {
         assertEquals(1, reIssuedRes.certificates().size());
         assertEquals(certCode, reIssuedRes.certificates().get(0).certificateCode());
 
+        // Sending a second certificate type (Winner) to selected student(s) creates a separate certificate
+        var winnerRes = certificateController.issueEventCertificates(
+            coreAuth,
+            fullEventId,
+            new CertificateController.IssueCertificatesRequest(
+                "Winner",
+                null,
+                50,
+                52,
+                "#0f172a",
+                100,
+                "bottom-right",
+                List.of(p1Id)
+            )
+        ).getBody();
+        assertNotNull(winnerRes);
+        assertEquals(1, winnerRes.issuedCount());
+        assertEquals(2, winnerRes.certificates().size());
+
         var myCerts = certificateController.myCertificates(participantAuth).getBody();
         assertNotNull(myCerts);
-        assertEquals(1, myCerts.size());
-        assertEquals(certCode, myCerts.get(0).certificateCode());
-        assertEquals("#1a73e8", myCerts.get(0).nameColor());
+        assertEquals(2, myCerts.size());
+
+        var myNotifs = notificationController.myNotifications(participantAuth).getBody();
+        assertNotNull(myNotifs);
+        assertEquals(2, myNotifs.unreadCount());
+        assertTrue(myNotifs.items().stream().allMatch(n -> n.message().contains("Certificate No:") && n.message().contains("Certificates page")));
+        notificationController.markAllRead(participantAuth);
+        assertEquals(0, notificationController.myNotifications(participantAuth).getBody().unreadCount());
 
         var verified = certificateController.verifyCertificate(certCode).getBody();
         assertNotNull(verified);
         assertTrue(verified.valid());
+        assertEquals("Participation", verified.certificateType());
         assertEquals("Sayan Ghosh", verified.recipientName());
         assertEquals("GDG on Campus NSEC", verified.issuer());
+
+        // Verify domain insights analytics (registrations timeline, top events, top active students)
+        var insights = eventController.domainInsights(coreAuth).getBody();
+        assertNotNull(insights);
+        assertEquals("Web Development", insights.domain());
+        assertEquals(1L, insights.totalRegistrations());
+        assertEquals(1L, insights.totalAttended());
+        assertFalse(insights.registrationTimeline().isEmpty());
+        assertEquals(1, insights.topEvents().size());
+        assertEquals("AI Hackathon 2026", insights.topEvents().get(0).title());
+        assertEquals(1L, insights.topEvents().get(0).registeredCount());
+        assertEquals(1, insights.topStudents().size());
+        assertEquals("Sayan Ghosh", insights.topStudents().get(0).fullName());
+        assertEquals(1L, insights.topStudents().get(0).registeredEventsCount());
+
+        // Verify Admin Overview Stats across month / year / lifetime
+        var adminStatsLifetime = adminOverviewController.getOverviewStats(adminAuth, "lifetime").getBody();
+        assertNotNull(adminStatsLifetime);
+        assertEquals("lifetime", adminStatsLifetime.period());
+        assertTrue(adminStatsLifetime.totalCommunity() >= 4); // Core team + participants
+        assertEquals(1L, adminStatsLifetime.totalRegistrations());
+        assertEquals(2L, adminStatsLifetime.certificatesIssued());
+        assertEquals(7, adminStatsLifetime.thisYearGrowth().labels().size());
+        assertEquals(1L, adminStatsLifetime.thisMonthParticipation().registered());
+        assertEquals(1L, adminStatsLifetime.thisMonthParticipation().attended());
+        assertFalse(adminStatsLifetime.topContributors().isEmpty());
+        assertEquals("Sayan Ghosh", adminStatsLifetime.topContributors().get(0).fullName());
+        assertEquals(50, adminStatsLifetime.topContributors().get(0).xp());
+
+        var adminStatsMonth = adminOverviewController.getOverviewStats(adminAuth, "month").getBody();
+        assertNotNull(adminStatsMonth);
+        assertEquals("month", adminStatsMonth.period());
+        assertEquals(1L, adminStatsMonth.totalRegistrations());
+        assertEquals(2L, adminStatsMonth.certificatesIssued());
 
         var afterDelAnn = eventController.deleteAnnouncement(
             coreAuth,

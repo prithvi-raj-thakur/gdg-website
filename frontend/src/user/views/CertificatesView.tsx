@@ -34,6 +34,7 @@ function formatIssuedDate(iso?: string): string {
 function toRenderInput(cert: CertificateItem): CertificateRenderInput {
   return {
     certificateCode: cert.certificateCode,
+    certificateType: cert.certificateType,
     recipientName: cert.recipientName,
     eventTitle: cert.eventTitle,
     eventCategory: cert.eventCategory,
@@ -149,9 +150,12 @@ export function CertificatesView({
                     ID: {item.certificateCode} · Issued {formatIssuedDate(item.issuedAt)}
                   </div>
                 </div>
-                {item.coreTeamDomain ? (
-                  <span className="pill">{item.coreTeamDomain}</span>
-                ) : null}
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <span className="pill ok">{item.certificateType || "Participation"}</span>
+                  {item.coreTeamDomain ? (
+                    <span className="pill">{item.coreTeamDomain}</span>
+                  ) : null}
+                </div>
               </div>
 
               <div className="cert-act" data-s style={{ flexWrap: "wrap" }}>

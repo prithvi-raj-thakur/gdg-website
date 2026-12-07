@@ -256,6 +256,12 @@ function VerifyCertificateContent() {
                 <div style={{ fontWeight: 600, marginTop: 2 }}>{result.eventTitle}</div>
               </div>
               <div>
+                <div style={{ color: "#94a3b8", fontSize: 11.5 }}>CERTIFICATE TYPE</div>
+                <div style={{ fontWeight: 600, marginTop: 2 }}>
+                  {result.certificateType || "Participation"}
+                </div>
+              </div>
+              <div>
                 <div style={{ color: "#94a3b8", fontSize: 11.5 }}>CHAPTER / TRACK</div>
                 <div style={{ fontWeight: 600, marginTop: 2 }}>
                   {[result.coreTeamDomain, result.eventCategory]
@@ -275,7 +281,7 @@ function VerifyCertificateContent() {
                   {formatDate(result.issuedAt)}
                 </div>
               </div>
-              <div style={{ gridColumn: "1 / -1" }}>
+              <div>
                 <div style={{ color: "#94a3b8", fontSize: 11.5 }}>CERTIFICATE ID</div>
                 <div
                   style={{

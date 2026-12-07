@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 
 export interface CertificateRenderInput {
   certificateCode: string;
+  certificateType?: string | null;
   recipientName: string;
   eventTitle: string;
   eventCategory?: string | null;
@@ -320,11 +321,22 @@ export async function renderCertificateToCanvas(
   }
 
   // Center Certificate Heading
+  const certType = (data.certificateType || "Participation").trim();
+  const isParticipation = certType.toLowerCase() === "participation";
+  const headingText = (
+    isParticipation
+      ? "CERTIFICATE OF PARTICIPATION"
+      : `${certType.toUpperCase()} CERTIFICATE`
+  )
+    .split("")
+    .join(" ")
+    .replace(/\s{3,}/g, "   ");
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#60a5fa";
+  ctx.fillStyle = isParticipation ? "#60a5fa" : "#fbbf24";
   ctx.font = '700 20px "Geist Mono", ui-monospace, monospace';
-  ctx.fillText("C E R T I F I C A T E   O F   P A R T I C I P A T I O N", W / 2, 315);
+  ctx.fillText(headingText, W / 2, 315);
 
   ctx.fillStyle = "#94a3b8";
   ctx.font = '400 24px "Inter", system-ui, -apple-system, sans-serif';
@@ -349,10 +361,16 @@ export async function renderCertificateToCanvas(
   ctx.fillStyle = divGrad;
   ctx.fillRect(W / 2 - divW / 2, 548, divW, 2.5);
 
-  // Event participation description
+  // Event participation / achievement description
   ctx.fillStyle = "#cbd5e1";
   ctx.font = '400 25px "Inter", system-ui, -apple-system, sans-serif';
-  ctx.fillText("for actively participating in and completing verified attendance for", W / 2, 608);
+  ctx.fillText(
+    isParticipation
+      ? "for actively participating in and completing verified attendance for"
+      : `in recognition of ${certType} achievement in`,
+    W / 2,
+    608
+  );
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = '700 38px "Inter", system-ui, -apple-system, sans-serif';
@@ -426,7 +444,8 @@ export async function downloadCertificatePng(
   const url = canvas.toDataURL("image/png");
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${slugFilePart(data.eventTitle)}-${slugFilePart(data.recipientName)}.png`;
+  const typeSlug = slugFilePart(data.certificateType || "participation");
+  a.download = `${slugFilePart(data.eventTitle)}-${slugFilePart(data.recipientName)}-${typeSlug}.png`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -446,5 +465,6 @@ export async function downloadCertificatePdf(
     compress: true,
   });
   pdf.addImage(imgData, "JPEG", 0, 0, canvas.width, canvas.height);
-  pdf.save(`${slugFilePart(data.eventTitle)}-${slugFilePart(data.recipientName)}.pdf`);
+  const typeSlug = slugFilePart(data.certificateType || "participation");
+  pdf.save(`${slugFilePart(data.eventTitle)}-${slugFilePart(data.recipientName)}-${typeSlug}.pdf`);
 }

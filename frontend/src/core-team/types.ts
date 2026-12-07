@@ -25,6 +25,7 @@ export interface CoreEvent {
   registrationDeadline?: string;
   participantLimit?: number;
   registeredCount?: number;
+  attendedCount?: number;
   registrationClosed?: boolean;
   date: string;
   time: string;

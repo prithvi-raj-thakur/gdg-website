@@ -2,9 +2,13 @@
 
 import React, { useEffect, useRef } from "react";
 import gsap from "gsap";
-import type { CoreTeamRequestItem } from "@/lib/auth";
-import { DON, GL, HUES, RANGES } from "../data";
-import type { Activity, AdminEvent, AdminRoute, Member } from "../types";
+import type {
+  AdminOverviewStats,
+  AdminStatsPeriod,
+  CoreTeamRequestItem,
+} from "@/lib/auth";
+import { GL, HUES, RANGES } from "../data";
+import type { Activity, AdminEvent, AdminRoute } from "../types";
 import { kf, nf, pdate } from "../utils";
 import { Card } from "../components/Card";
 import { FanGauge } from "../components/FanGauge";
@@ -16,11 +20,11 @@ import { hue } from "../utils";
 interface OverviewViewProps {
   active: boolean;
   theme: "light" | "dark";
-  range: 7 | 30 | 90;
+  range: AdminStatsPeriod;
+  overviewStats?: AdminOverviewStats | null;
   growthKey: "year" | "last";
   donKey: "month" | "last";
   events: AdminEvent[];
-  members: Member[];
   acts: Activity[];
   growthSignal: number;
   donutSignal: number;
@@ -41,10 +45,10 @@ export function OverviewView({
   active,
   theme,
   range,
+  overviewStats = null,
   growthKey,
   donKey,
   events,
-  members,
   acts,
   growthSignal,
   donutSignal,
@@ -64,27 +68,79 @@ export function OverviewView({
   const hour = new Date().getHours();
   const greetWord = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
 
-  const factor = RANGES[range][1];
   const statValues = {
-    comm: 12500,
-    events: Math.round(48 * factor),
-    regs: Math.round(8200 * factor),
-    certs: Math.round(6100 * factor),
+    comm: overviewStats?.totalCommunity ?? 0,
+    commPct: overviewStats?.communityGrowthPct ?? 0,
+    events: overviewStats?.eventsConducted ?? 0,
+    eventsPct: overviewStats?.eventsGrowthPct ?? 0,
+    regs: overviewStats?.totalRegistrations ?? 0,
+    regsPct: overviewStats?.registrationsGrowthPct ?? 0,
+    certs: overviewStats?.certificatesIssued ?? 0,
+    certsPct: overviewStats?.certificatesGrowthPct ?? 0,
+  };
+
+  const renderGrowthPill = (pct: number) => {
+    if (pct < 0) {
+      return (
+        <span
+          className="pill"
+          style={{
+            background: "rgba(239, 68, 68, 0.14)",
+            color: "#f87171",
+            borderColor: "rgba(239, 68, 68, 0.3)",
+          }}
+        >
+          <span style={{ display: "inline-flex", transform: "rotate(180deg)" }}>
+            <Icon name="up" />
+          </span>
+          {pct}%
+        </span>
+      );
+    }
+    if (pct === 0) {
+      return (
+        <span className="pill" style={{ opacity: 0.78 }}>
+          0%
+        </span>
+      );
+    }
+    return (
+      <span className="pill">
+        <Icon name="up" />
+        +{pct}%
+      </span>
+    );
   };
 
   const upcoming = events
     .filter((e) => e.st !== "Past")
     .sort((a, b) => pdate(a.date) - pdate(b.date))
-    .slice(0, 2);
-
-  const topContributors = members
-    .slice()
-    .sort((a, b) => b.xp - a.xp)
     .slice(0, 3);
-  const maxXp = topContributors[0] ? topContributors[0].xp : 1;
 
-  const d = DON[donKey];
-  const attRate = Math.round((d.att / d.reg) * 100);
+  const liveTopContributors = overviewStats?.topContributors?.length
+    ? overviewStats.topContributors.slice(0, 5).map((c) => ({
+        id: c.id,
+        n: c.fullName,
+        xp: c.xp,
+        dept: c.department || "",
+      }))
+    : [];
+  const maxXp = liveTopContributors[0]?.xp || 1;
+
+  const activeGrowthSeries =
+    growthKey === "last"
+      ? overviewStats?.lastYearGrowth ?? null
+      : overviewStats?.thisYearGrowth ?? null;
+
+  const participation =
+    donKey === "last"
+      ? overviewStats?.lastMonthParticipation ?? { attended: 0, registered: 0, noShow: 0 }
+      : overviewStats?.thisMonthParticipation ?? { attended: 0, registered: 0, noShow: 0 };
+  const attRate =
+    participation.registered > 0
+      ? Math.round((participation.attended / participation.registered) * 100)
+      : 0;
+  const donutLabel = donKey === "last" ? "Last Month" : "This Month";
 
   // Subtle pointer parallax on the promo logo
   useEffect(() => {
@@ -135,7 +191,7 @@ export function OverviewView({
             onClick={(e) => onRangeMenu(e.currentTarget)}
           >
             <Icon name="cal" />
-            <span>{RANGES[range][0]}</span>
+            <span>{RANGES[range] || "Last 1 Month"}</span>
             <Icon name="down" />
           </button>
           <button type="button" className="btn" data-a="exportReport" onClick={onExportReport}>
@@ -223,10 +279,7 @@ export function OverviewView({
             </b>
             <span className="lbl">Total Community</span>
           </div>
-          <span className="pill">
-            <Icon name="up" />
-            12%
-          </span>
+          {renderGrowthPill(statValues.commPct)}
         </Card>
 
         <Card className="stat c3 s4" dataK="stat">
@@ -239,10 +292,7 @@ export function OverviewView({
             </b>
             <span className="lbl">Events Conducted</span>
           </div>
-          <span className="pill">
-            <Icon name="up" />
-            8%
-          </span>
+          {renderGrowthPill(statValues.eventsPct)}
         </Card>
 
         <Card className="stat c3 s4" dataK="stat">
@@ -255,10 +305,7 @@ export function OverviewView({
             </b>
             <span className="lbl">Total Registrations</span>
           </div>
-          <span className="pill">
-            <Icon name="up" />
-            14%
-          </span>
+          {renderGrowthPill(statValues.regsPct)}
         </Card>
 
         <Card className="stat c3 s4" dataK="stat">
@@ -271,10 +318,7 @@ export function OverviewView({
             </b>
             <span className="lbl">Certificates Issued</span>
           </div>
-          <span className="pill">
-            <Icon name="up" />
-            10%
-          </span>
+          {renderGrowthPill(statValues.certsPct)}
         </Card>
 
         <Card className="c5 g" dataK="growth">
@@ -302,7 +346,12 @@ export function OverviewView({
               Registrations
             </span>
           </div>
-          <GrowthChart growthKey={growthKey} theme={theme} animateSignal={growthSignal} />
+          <GrowthChart
+            growthKey={growthKey}
+            theme={theme}
+            animateSignal={growthSignal}
+            series={activeGrowthSeries}
+          />
         </Card>
 
         <Card className="c4 g" dataK="donut">
@@ -314,7 +363,7 @@ export function OverviewView({
               data-a="donutSel"
               onClick={(e) => onDonutMenu(e.currentTarget)}
             >
-              <span id="donutLbl">{d.l}</span>
+              <span id="donutLbl">{donutLabel}</span>
               <Icon name="down" />
             </button>
           </div>
@@ -327,22 +376,22 @@ export function OverviewView({
               <div className="lg-row row-i">
                 <i style={{ background: "var(--accent)" }} />
                 Attended
-                <b className="num" data-count={d.att} data-comma="1">
-                  {nf(d.att)}
+                <b className="num">
+                  {nf(participation.attended)}
                 </b>
               </div>
               <div className="lg-row row-i">
                 <i style={{ background: "var(--accent-line)" }} />
                 Registered
-                <b className="num" data-count={d.reg} data-comma="1">
-                  {nf(d.reg)}
+                <b className="num">
+                  {nf(participation.registered)}
                 </b>
               </div>
               <div className="lg-row row-i">
                 <i style={{ background: "#fbbc04" }} />
                 No Show
-                <b className="num" data-count={d.no} data-comma="1">
-                  {nf(d.no)}
+                <b className="num">
+                  {nf(participation.noShow)}
                 </b>
               </div>
             </div>
@@ -444,24 +493,34 @@ export function OverviewView({
             </a>
           </div>
           <div className="rowl" id="ovTop">
-            {topContributors.map((m, i) => {
-              const h = hue(m.n);
-              return (
-                <div key={m.id} className="row-i">
-                  <span className={`rank r${i + 1}`}>{i + 1}</span>
-                  <span className="av sm" style={{ background: `var(--${h}-bg)`, color: `var(--${h})` }}>
-                    {m.n.charAt(0)}
-                  </span>
-                  <div className="tx">
-                    <b style={{ fontWeight: 550, fontSize: "13.5px" }}>{m.n}</b>
+            {liveTopContributors.length ? (
+              liveTopContributors.map((m, i) => {
+                const h = hue(m.n);
+                return (
+                  <div key={m.id} className="row-i">
+                    <span className={`rank r${i + 1}`}>{i + 1}</span>
+                    <span className="av sm" style={{ background: `var(--${h}-bg)`, color: `var(--${h})` }}>
+                      {m.n.charAt(0).toUpperCase()}
+                    </span>
+                    <div className="tx">
+                      <b style={{ fontWeight: 550, fontSize: "13.5px" }}>{m.n}</b>
+                      {m.dept ? (
+                        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{m.dept}</span>
+                      ) : null}
+                    </div>
+                    <span className="pbar" style={{ maxWidth: "90px" }}>
+                      <i
+                        className="pfill"
+                        style={{ width: `${Math.max(4, Math.round((m.xp / maxXp) * 100))}%` }}
+                      />
+                    </span>
+                    <span className="xp num">{nf(m.xp)} XP</span>
                   </div>
-                  <span className="pbar" style={{ maxWidth: "90px" }}>
-                    <i className="pfill" style={{ width: `${Math.round((m.xp / maxXp) * 100)}%` }} />
-                  </span>
-                  <span className="xp num">{nf(m.xp)} XP</span>
-                </div>
-              );
-            })}
+                );
+              })
+            ) : (
+              <div className="empty">No student XP recorded yet.</div>
+            )}
           </div>
         </Card>
 

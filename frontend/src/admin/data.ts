@@ -88,7 +88,7 @@ export const DEF: AdminState = {
     "Manage rewards & store": [1, 0, 0],
     "Manage team & roles": [1, 0, 0],
   },
-  range: 30,
+  range: "month",
   compact: false,
   read: false,
 };
@@ -104,10 +104,10 @@ export const REGS: RegistrationRow[] = [
   ["Kunal Malhotra", "Open Source Contrib Drive", "Nov 10, 2026", "NoShow"],
 ];
 
-export const RANGES: Record<7 | 30 | 90, [string, number]> = {
-  7: ["Last 7 Days", 0.3],
-  30: ["Last 30 Days", 1],
-  90: ["Last 90 Days", 2.4],
+export const RANGES: Record<"month" | "year" | "lifetime", string> = {
+  month: "Last 1 Month",
+  year: "Last 1 Year",
+  lifetime: "Lifetime",
 };
 
 export const GROWTH: Record<"year" | "last", number[]> = {

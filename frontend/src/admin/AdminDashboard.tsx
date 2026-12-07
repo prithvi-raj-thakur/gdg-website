@@ -9,11 +9,16 @@ import { GdgLoader } from "@/components/GdgLoader";
 import {
   approveCoreTeamRequest,
   deleteCoreTeamMember,
+  fetchAdminOverviewStats,
   fetchCoreTeamRequests,
   fetchCurrentUser,
+  fetchEvents,
   logoutUser,
   rejectCoreTeamRequest,
+  type AdminOverviewStats,
+  type AdminStatsPeriod,
   type AuthUser,
+  type CommunityEventItem,
   type CoreTeamRequestItem,
 } from "@/lib/auth";
 import {
@@ -67,6 +72,14 @@ function loadState(): AdminState {
         (base as unknown as Record<string, unknown>)[k] = saved[k];
       }
     }
+    const rawRange: unknown = (base as unknown as Record<string, unknown>).range;
+    if (rawRange === 90 || rawRange === "year") {
+      base.range = "year";
+    } else if (rawRange === "lifetime") {
+      base.range = "lifetime";
+    } else {
+      base.range = "month";
+    }
   } catch {
     // ignore storage parse failure
   }
@@ -79,6 +92,27 @@ function saveState(next: AdminState): void {
   } catch {
     // ignore storage write failure
   }
+}
+
+function apiEventToAdminEvent(ev: CommunityEventItem): AdminEvent {
+  const dt = new Date(ev.eventDate);
+  const dateLabel = Number.isNaN(dt.getTime())
+    ? "TBA"
+    : dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const timeLabel = ev.eventTime
+    ? fmtTime(ev.eventTime)
+    : Number.isNaN(dt.getTime())
+      ? "TBA"
+      : dt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  return {
+    id: ev.id,
+    t: ev.title,
+    sub: [ev.coreTeamDomain, ev.category].filter(Boolean).join(" · ") || ev.category,
+    type: ev.category || "Workshop",
+    date: dateLabel,
+    time: timeLabel,
+    st: ev.status.toUpperCase() === "PAST" ? "Past" : "Upcoming",
+  };
 }
 
 function routeFromHash(): AdminRoute {
@@ -123,6 +157,7 @@ export default function AdminDashboard() {
   const [donutSignal, setDonutSignal] = useState(0);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [coreTeamRequests, setCoreTeamRequests] = useState<CoreTeamRequestItem[]>([]);
+  const [overviewStats, setOverviewStats] = useState<AdminOverviewStats | null>(null);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const router = useRouter();
 
@@ -133,6 +168,7 @@ export default function AdminDashboard() {
   const bootedRef = useRef(false);
   const drawerOpenRef = useRef(false);
   const curRef = useRef<AdminRoute>("overview");
+  const countTweensRef = useRef<WeakMap<HTMLElement, gsap.core.Tween>>(new WeakMap());
 
   useEffect(() => {
     curRef.current = cur;
@@ -320,6 +356,49 @@ export default function AdminDashboard() {
     };
   }, [currentUser]);
 
+  useEffect(() => {
+    if (currentUser?.role !== "ADMIN") return;
+    let cancelled = false;
+    fetchAdminOverviewStats(state.range)
+      .then((stats) => {
+        if (cancelled) return;
+        setOverviewStats(stats);
+        requestAnimationFrame(() => {
+          const map: Record<string, number> = {
+            comm: stats.totalCommunity,
+            events: stats.eventsConducted,
+            regs: stats.totalRegistrations,
+            certs: stats.certificatesIssued,
+          };
+          document.querySelectorAll<HTMLElement>("[data-stat]").forEach((el) => {
+            const k = el.dataset.stat || "";
+            if (!(k in map)) return;
+            countTweensRef.current.get(el)?.kill();
+            el.textContent = fmtStatDisplay(map[k], { fmt: el.dataset.fmt });
+          });
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, state.range]);
+
+  useEffect(() => {
+    if (currentUser?.role !== "ADMIN") return;
+    let cancelled = false;
+    fetchEvents()
+      .then((res) => {
+        if (cancelled || !res?.events) return;
+        const mapped = res.events.map(apiEventToAdminEvent);
+        updateState((prev) => ({ ...prev, events: mapped }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, updateState]);
+
   const pendingCoreRequests = coreTeamRequests.filter(
     (r) => r.status === "PENDING"
   );
@@ -332,6 +411,7 @@ export default function AdminDashboard() {
   const isMobile = () => window.matchMedia("(max-width: 860px)").matches;
 
   const countAnim = useCallback((el: HTMLElement, dur = 1.6, ease = "power3.out") => {
+    countTweensRef.current.get(el)?.kill();
     const target = Number(el.dataset.count) || 0;
     const fmtMode = el.dataset.fmt;
     const comma = Boolean(el.dataset.comma);
@@ -339,7 +419,7 @@ export default function AdminDashboard() {
     const dec = Number(el.dataset.dec) || 0;
     const o = { v: 0 };
     el.textContent = fmtStatDisplay(0, { fmt: fmtMode, comma, suf, dec });
-    return gsap.to(o, {
+    const tween = gsap.to(o, {
       v: target,
       duration: dur,
       ease,
@@ -347,6 +427,8 @@ export default function AdminDashboard() {
         el.textContent = fmtStatDisplay(o.v, { fmt: fmtMode, comma, suf, dec });
       },
     });
+    countTweensRef.current.set(el, tween);
+    return tween;
   }, []);
 
   const listAnim = useCallback(
@@ -532,7 +614,7 @@ export default function AdminDashboard() {
         }
 
         c.querySelectorAll<HTMLElement>("[data-count]").forEach((el, i) => {
-          if (el.closest("#donutRing")) return;
+          if (el.closest("#donutRing") || el.dataset.stat) return;
           tl.add(countAnim(el, 1.6), 0.35 + i * 0.06);
         });
         c._tl = tl;
@@ -1561,10 +1643,10 @@ export default function AdminDashboard() {
             active={cur === "overview"}
             theme={theme}
             range={state.range}
+            overviewStats={overviewStats}
             growthKey={growthKey}
             donKey={donKey}
             events={state.events}
-            members={state.members}
             acts={state.acts}
             growthSignal={growthSignal}
             donutSignal={donutSignal}
@@ -1576,47 +1658,27 @@ export default function AdminDashboard() {
               openPickMenu(
                 anchor,
                 [
-                  [7, "Last 7 Days"],
-                  [30, "Last 30 Days"],
-                  [90, "Last 90 Days"],
+                  ["month", "Last 1 Month"],
+                  ["year", "Last 1 Year"],
+                  ["lifetime", "Lifetime"],
                 ],
                 state.range,
                 (v) => {
-                  const nextRange = Number(v) as 7 | 30 | 90;
-                  const factor = RANGES[nextRange][1];
+                  const nextRange = (v === "year" || v === "lifetime" ? v : "month") as AdminStatsPeriod;
                   updateState((prev) => ({ ...prev, range: nextRange }));
-                  const base: Record<string, number> = { comm: 12500, events: 48, regs: 8200, certs: 6100 };
-                  document.querySelectorAll<HTMLElement>("[data-stat]").forEach((el) => {
-                    const k = el.dataset.stat || "comm";
-                    const target = Math.round(base[k] * (k === "comm" ? 1 : factor));
-                    const from = Number(el.dataset.count) || 0;
-                    const o = { v: from };
-                    if (isAnim()) {
-                      requestAnimationFrame(() => {
-                        gsap.to(o, {
-                          v: target,
-                          duration: 1.1,
-                          ease: "power3.out",
-                          onUpdate: () => {
-                            el.textContent = fmtStatDisplay(o.v, { fmt: el.dataset.fmt });
-                          },
-                        });
-                      });
-                    }
-                  });
                 }
               )
             }
             onExportReport={() => {
-              const r = RANGES[state.range];
+              const rangeLabel = RANGES[state.range] || "Last 1 Month";
               const rows: Array<Array<string | number>> = [
-                ["GDG on Campus NSEC – Report", r[0]],
+                ["GDG on Campus NSEC – Report", rangeLabel],
                 [],
-                ["Metric", "Value"],
-                ["Total Community", 12500],
-                ["Events Conducted", Math.round(48 * r[1])],
-                ["Total Registrations", Math.round(8200 * r[1])],
-                ["Certificates Issued", Math.round(6100 * r[1])],
+                ["Metric", "Value", "Growth %"],
+                ["Total Community", overviewStats?.totalCommunity ?? 0, `${overviewStats?.communityGrowthPct ?? 0}%`],
+                ["Events Conducted", overviewStats?.eventsConducted ?? 0, `${overviewStats?.eventsGrowthPct ?? 0}%`],
+                ["Total Registrations", overviewStats?.totalRegistrations ?? 0, `${overviewStats?.registrationsGrowthPct ?? 0}%`],
+                ["Certificates Issued", overviewStats?.certificatesIssued ?? 0, `${overviewStats?.certificatesGrowthPct ?? 0}%`],
                 [],
                 ["Events"],
                 ["Title", "Date", "Time", "Status"],

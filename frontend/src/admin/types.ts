@@ -122,7 +122,7 @@ export interface AdminState {
   site: SiteSettings;
   set: PlatformSettings;
   perms: PermissionsMap;
-  range: 7 | 30 | 90;
+  range: "month" | "year" | "lifetime";
   compact: boolean;
   read: boolean;
 }

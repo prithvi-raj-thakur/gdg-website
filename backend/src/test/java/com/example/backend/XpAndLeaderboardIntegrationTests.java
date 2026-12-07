@@ -8,8 +8,10 @@ import com.example.backend.domain.UserRole;
 import com.example.backend.repository.AppUserRepository;
 import com.example.backend.repository.CommunityEventRepository;
 import com.example.backend.repository.CustomBadgeRepository;
+import com.example.backend.repository.EventCertificateRepository;
 import com.example.backend.repository.EventRegistrationRepository;
 import com.example.backend.repository.UserBadgeAwardRepository;
+import com.example.backend.repository.UserNotificationRepository;
 import com.example.backend.repository.XpTransactionRepository;
 import com.example.backend.service.JwtService;
 import com.example.backend.service.LevelCatalog;
@@ -32,6 +34,8 @@ class XpAndLeaderboardIntegrationTests {
     @Autowired private XpTransactionRepository xpTransactionRepository;
     @Autowired private CommunityEventRepository eventRepository;
     @Autowired private EventRegistrationRepository registrationRepository;
+    @Autowired private EventCertificateRepository certificateRepository;
+    @Autowired private UserNotificationRepository notificationRepository;
     @Autowired private CustomBadgeRepository badgeRepository;
     @Autowired private UserBadgeAwardRepository badgeAwardRepository;
     @Autowired private XpService xpService;
@@ -39,6 +43,8 @@ class XpAndLeaderboardIntegrationTests {
 
     @BeforeEach
     void cleanup() {
+        notificationRepository.deleteAll();
+        certificateRepository.deleteAll();
         badgeAwardRepository.deleteAll();
         registrationRepository.deleteAll();
         xpTransactionRepository.deleteAll();

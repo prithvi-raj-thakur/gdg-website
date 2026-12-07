@@ -2,7 +2,11 @@
 
 import React, { useState } from "react";
 import gsap from "gsap";
-import type { EventsResponse, CommunityEventItem } from "@/lib/auth";
+import type {
+  EventsResponse,
+  CommunityEventItem,
+  UserNotificationItem,
+} from "@/lib/auth";
 import { EV_TITLES } from "../data";
 import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
@@ -14,12 +18,14 @@ interface EventsViewProps {
   active: boolean;
   evTab: string;
   eventsData: EventsResponse | null;
+  notifications?: UserNotificationItem[];
   loading?: boolean;
   selectedEventId?: string | null;
   onOpenDetail?: (eventId: string) => void;
   onCloseDetail?: () => void;
   onTabChange: (tab: string) => void;
   onToggleReg: (event: CommunityEventItem) => void;
+  onNavigateCertificates?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -100,12 +106,14 @@ export function EventsView({
   active,
   evTab,
   eventsData,
+  notifications = [],
   loading,
   selectedEventId,
   onOpenDetail,
   onCloseDetail,
   onTabChange,
   onToggleReg,
+  onNavigateCertificates,
   onToast,
 }: EventsViewProps) {
   const [localDetailId, setLocalDetailId] = useState<string | null>(null);
@@ -540,9 +548,55 @@ export function EventsView({
                         </a>
                       </>
                     ) : null}
-                    {detailEvent.announcements && detailEvent.announcements.length > 0 ? (
+                    {(notifications.some((n) => n.eventId === detailEvent.id) ||
+                      (detailEvent.announcements && detailEvent.announcements.length > 0)) ? (
                       <div className="ev-announce-list">
-                        {detailEvent.announcements.map((ann) => (
+                        {notifications
+                          .filter((n) => n.eventId === detailEvent.id)
+                          .map((n) => (
+                            <div
+                              key={n.id}
+                              className="ev-announce-item"
+                              style={{
+                                borderColor: "rgba(34,197,94,0.35)",
+                                background: "rgba(34,197,94,0.08)",
+                              }}
+                            >
+                              <p>{n.message}</p>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 8,
+                                  marginTop: 6,
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span>
+                                  {new Date(n.createdAt).toLocaleString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                                {onNavigateCertificates && (
+                                  <button
+                                    type="button"
+                                    className="btn sm"
+                                    onClick={() => {
+                                      closeDetailPage();
+                                      onNavigateCertificates();
+                                    }}
+                                  >
+                                    View Certificate
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        {(detailEvent.announcements ?? []).map((ann) => (
                           <div key={ann.id} className="ev-announce-item">
                             <p>{ann.message}</p>
                             {ann.createdAt ? (
