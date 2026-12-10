@@ -7,7 +7,7 @@ import { MONTHS } from "../data";
 import { kf, monotone } from "../utils";
 
 interface GrowthChartProps {
-  growthKey: "year" | "last";
+  growthKey: "month" | "year" | "lifetime";
   theme: "light" | "dark";
   animateSignal: number;
   series?: GrowthSeriesItem | null;

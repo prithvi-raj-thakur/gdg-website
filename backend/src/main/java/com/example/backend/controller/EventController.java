@@ -159,6 +159,8 @@ public class EventController {
         String domain,
         long totalRegistrations,
         long totalAttended,
+        long pastTotalRegistrations,
+        long pastTotalAttended,
         List<RegistrationPointDto> registrationTimeline,
         List<TopEventStatDto> topEvents,
         List<TopStudentStatDto> topStudents
@@ -310,13 +312,29 @@ public class EventController {
         Map<UUID, Set<UUID>> studentRegEvents = new HashMap<>();
         Map<UUID, Set<UUID>> studentAttendedEvents = new HashMap<>();
 
+        Instant now = Instant.now();
+        Set<UUID> pastEventIds = events.stream()
+            .filter(ev -> (ev.getEventDate() != null && !ev.getEventDate().isAfter(now))
+                || "PAST".equalsIgnoreCase(ev.getStatus()))
+            .map(CommunityEvent::getId)
+            .collect(Collectors.toSet());
+
         long totalAttended = 0L;
+        long pastTotalRegistrations = 0L;
+        long pastTotalAttended = 0L;
         for (EventRegistration r : regs) {
             UUID evId = r.getEvent().getId();
             regByEvent.merge(evId, 1L, Long::sum);
+            boolean isPastEvent = pastEventIds.contains(evId);
+            if (isPastEvent) {
+                pastTotalRegistrations++;
+            }
             if (r.isAttended()) {
                 attendedByEvent.merge(evId, 1L, Long::sum);
                 totalAttended++;
+                if (isPastEvent) {
+                    pastTotalAttended++;
+                }
             }
 
             if (r.getRegisteredAt() != null) {
@@ -405,6 +423,8 @@ public class EventController {
             scopeDomain != null ? scopeDomain : "All Domains",
             regs.size(),
             totalAttended,
+            pastTotalRegistrations,
+            pastTotalAttended,
             timeline,
             topEvents,
             topStudents

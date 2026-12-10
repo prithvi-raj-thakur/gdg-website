@@ -2,7 +2,7 @@
 
 import React from "react";
 import type { AdminEvent } from "../types";
-import { gradStyle, pdate } from "../utils";
+import { fmtStatDisplay, gradStyle, pdate } from "../utils";
 import { AttendanceBars } from "../components/AttendanceBars";
 import { Card } from "../components/Card";
 import { SlidingTabs } from "../components/SlidingTabs";
@@ -12,6 +12,8 @@ import { Icon, LogoMini } from "../components/SvgSymbols";
 interface EventsViewProps {
   active: boolean;
   events: AdminEvent[];
+  totalRegistrations: number;
+  avgAttendancePct: number;
   evTab: string;
   evPage: number;
   onTabChange: (tab: string) => void;
@@ -23,6 +25,8 @@ interface EventsViewProps {
 export function EventsView({
   active,
   events,
+  totalRegistrations,
+  avgAttendancePct,
   evTab,
   evPage,
   onTabChange,
@@ -159,8 +163,8 @@ export function EventsView({
             </span>
             <div>
               <span className="lbl">Total Registrations</span>
-              <b className="num" data-count="8200" data-fmt="k">
-                8.2K
+              <b className="num" data-stat="evRegs" data-count={totalRegistrations} data-fmt="k">
+                {fmtStatDisplay(totalRegistrations, { fmt: "k" })}
               </b>
             </div>
           </div>
@@ -170,11 +174,11 @@ export function EventsView({
             </span>
             <div style={{ flex: 1 }}>
               <span className="lbl">Avg. Attendance</span>
-              <b className="num" data-count="72" data-suf="%">
-                72%
+              <b className="num" data-stat="evAtt" data-count={avgAttendancePct} data-suf="%">
+                {avgAttendancePct}%
               </b>
             </div>
-            <AttendanceBars />
+            <AttendanceBars avgPct={avgAttendancePct} />
           </div>
         </Card>
       </div>

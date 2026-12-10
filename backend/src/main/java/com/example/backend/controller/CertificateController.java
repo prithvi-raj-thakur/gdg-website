@@ -343,16 +343,13 @@ public class CertificateController {
         UUID userId = requireUserId(authentication);
         AppUser user = userRepository.findById(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "User session invalid."));
-        if (user.getRole() == UserRole.ADMIN) {
-            return user;
-        }
         if (user.getRole() == UserRole.CORE_TEAM && user.getCoreTeamStatus() == CoreTeamStatus.APPROVED) {
             return user;
         }
         throw new ApiException(
             HttpStatus.FORBIDDEN,
             "FORBIDDEN",
-            "Only verified Core Team members or Admin can issue certificates."
+            "Only verified Core Team members can issue certificates."
         );
     }
 

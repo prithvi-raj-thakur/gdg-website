@@ -309,7 +309,15 @@ class AdminAndCoreTeamTests {
         );
         assertEquals("REGISTRATION_CLOSED", closedEx.getCode());
 
-        // Attendance marking: award XP once, prevent double XP on repeat save, revoke on unmark, re-award on re-mark
+        // Event ends, then attendance marking: award XP once, prevent double XP on repeat save, revoke on unmark, re-award on re-mark
+        eventController.updateEvent(
+            coreAuth,
+            fullEventId,
+            new EventController.UpdateCommunityEventRequest(java.time.Instant.now().minusSeconds(3600), null, null, null, null, null, null, null, null, null, null)
+        );
+        // Also register p2 on upcoming androidEv to verify upcoming registrations are excluded from Event Participation
+        eventController.register(p2Auth, androidEv.getBody().id());
+
         UUID p1Id = participant.getId();
         eventController.updateAttendance(coreAuth, fullEventId, new EventController.UpdateAttendanceRequest(List.of(p1Id)));
         assertEquals(50, userRepository.findById(p1Id).orElseThrow().getTotalXp());
@@ -404,6 +412,8 @@ class AdminAndCoreTeamTests {
         assertEquals(1, insights.topEvents().size());
         assertEquals("AI Hackathon 2026", insights.topEvents().get(0).title());
         assertEquals(1L, insights.topEvents().get(0).registeredCount());
+        assertEquals(1L, insights.pastTotalRegistrations());
+        assertEquals(1L, insights.pastTotalAttended());
         assertEquals(1, insights.topStudents().size());
         assertEquals("Sayan Ghosh", insights.topStudents().get(0).fullName());
         assertEquals(1L, insights.topStudents().get(0).registeredEventsCount());
@@ -413,20 +423,45 @@ class AdminAndCoreTeamTests {
         assertNotNull(adminStatsLifetime);
         assertEquals("lifetime", adminStatsLifetime.period());
         assertTrue(adminStatsLifetime.totalCommunity() >= 4); // Core team + participants
-        assertEquals(1L, adminStatsLifetime.totalRegistrations());
+        assertEquals(2L, adminStatsLifetime.totalRegistrations()); // Includes upcoming androidEv registration
         assertEquals(2L, adminStatsLifetime.certificatesIssued());
+        assertEquals(7, adminStatsLifetime.thisMonthGrowth().labels().size());
         assertEquals(7, adminStatsLifetime.thisYearGrowth().labels().size());
+        assertFalse(adminStatsLifetime.lifetimeGrowth().labels().isEmpty());
+        // Event Participation counts ONLY conducted/past event (1/1 attended, 0 noShow), NOT upcoming androidEv!
         assertEquals(1L, adminStatsLifetime.thisMonthParticipation().registered());
         assertEquals(1L, adminStatsLifetime.thisMonthParticipation().attended());
+        assertEquals(0L, adminStatsLifetime.thisMonthParticipation().noShow());
+        assertEquals(1L, adminStatsLifetime.thisYearParticipation().registered());
+        assertEquals(1L, adminStatsLifetime.lifetimeParticipation().registered());
         assertFalse(adminStatsLifetime.topContributors().isEmpty());
         assertEquals("Sayan Ghosh", adminStatsLifetime.topContributors().get(0).fullName());
         assertEquals(50, adminStatsLifetime.topContributors().get(0).xp());
+        assertEquals(2, adminStatsLifetime.coreTeamLeaderboard().size());
+        assertEquals(1L, adminStatsLifetime.coreTeamLeaderboard().get(0).totalRegistrations());
 
         var adminStatsMonth = adminOverviewController.getOverviewStats(adminAuth, "month").getBody();
         assertNotNull(adminStatsMonth);
         assertEquals("month", adminStatsMonth.period());
-        assertEquals(1L, adminStatsMonth.totalRegistrations());
+        assertEquals(2L, adminStatsMonth.totalRegistrations());
         assertEquals(2L, adminStatsMonth.certificatesIssued());
+
+        // Admin cannot issue certificates, only view issued templates and Core Team certificate leaderboard
+        ApiException adminIssueEx = assertThrows(ApiException.class, () ->
+            certificateController.issueEventCertificates(
+                adminAuth,
+                createdEv.getBody().id(),
+                new CertificateController.IssueCertificatesRequest("Participation", null, 50, 52, "#0f172a", 100, "bottom-right", null)
+            )
+        );
+        assertEquals(HttpStatus.FORBIDDEN, adminIssueEx.getStatus());
+
+        var adminCertOverview = adminOverviewController.getCertificatesOverview(adminAuth).getBody();
+        assertNotNull(adminCertOverview);
+        assertEquals(2, adminCertOverview.issuedTemplates().size()); // Participation + Winner
+        assertEquals(1, adminCertOverview.coreTeamLeaderboard().size());
+        assertEquals("Web Development", adminCertOverview.coreTeamLeaderboard().get(0).domain());
+        assertEquals(2L, adminCertOverview.coreTeamLeaderboard().get(0).certificatesIssued());
 
         var afterDelAnn = eventController.deleteAnnouncement(
             coreAuth,

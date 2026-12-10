@@ -283,7 +283,7 @@
 
 .lg-select-portal {
   position: fixed;
-  z-index: 600;
+  z-index: 10050;
   padding: 6px;
   border-radius: 16px;
 }
@@ -346,7 +346,7 @@
 /* Liquid DateCalendar & TimeClock Pickers */
 .lg-picker-portal {
   position: fixed;
-  z-index: 600;
+  z-index: 10050;
   padding: 14px;
   border-radius: 20px;
 }

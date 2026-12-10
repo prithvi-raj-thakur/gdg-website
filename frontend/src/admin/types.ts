@@ -3,7 +3,6 @@ export type AdminRoute =
   | "community"
   | "events"
   | "registrations"
-  | "gallery"
   | "achievements"
   | "certificates"
   | "rewards"

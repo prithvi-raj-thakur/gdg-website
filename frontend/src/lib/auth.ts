@@ -276,6 +276,8 @@ export interface DomainInsightsResponse {
   domain: string;
   totalRegistrations: number;
   totalAttended: number;
+  pastTotalRegistrations: number;
+  pastTotalAttended: number;
   registrationTimeline: RegistrationPointItem[];
   topEvents: TopEventStatItem[];
   topStudents: TopStudentStatItem[];
@@ -800,6 +802,13 @@ export interface TopContributorItem {
   xp: number;
 }
 
+export interface CoreTeamLeaderboardItem {
+  domain: string;
+  eventsCount: number;
+  totalRegistrations: number;
+  totalAttended: number;
+}
+
 export interface AdminOverviewStats {
   period: AdminStatsPeriod;
   totalCommunity: number;
@@ -810,11 +819,15 @@ export interface AdminOverviewStats {
   registrationsGrowthPct: number;
   certificatesIssued: number;
   certificatesGrowthPct: number;
+  thisMonthGrowth: GrowthSeriesItem;
   thisYearGrowth: GrowthSeriesItem;
-  lastYearGrowth: GrowthSeriesItem;
+  lifetimeGrowth: GrowthSeriesItem;
   thisMonthParticipation: ParticipationBucketItem;
-  lastMonthParticipation: ParticipationBucketItem;
+  thisYearParticipation: ParticipationBucketItem;
+  lifetimeParticipation: ParticipationBucketItem;
+  lifetimeRegistrations: number;
   topContributors: TopContributorItem[];
+  coreTeamLeaderboard: CoreTeamLeaderboardItem[];
 }
 
 export async function fetchAdminOverviewStats(
@@ -824,5 +837,38 @@ export async function fetchAdminOverviewStats(
     `/api/admin/overview-stats?period=${encodeURIComponent(period)}`,
     { method: "GET" }
   );
+}
+
+export interface IssuedCertificateTemplateItem {
+  eventId: string;
+  eventTitle: string;
+  eventCategory: string;
+  coreTeamDomain: string;
+  certificateType: string;
+  templateImage: string | null;
+  issuedCount: number;
+  lastIssuedAt: string;
+  nameX: number;
+  nameY: number;
+  nameColor: string;
+  fontScale: number;
+  qrPosition: string;
+}
+
+export interface CoreTeamCertificateLeaderboardItem {
+  domain: string;
+  certificatesIssued: number;
+  eventsCount: number;
+}
+
+export interface AdminCertificatesOverview {
+  issuedTemplates: IssuedCertificateTemplateItem[];
+  coreTeamLeaderboard: CoreTeamCertificateLeaderboardItem[];
+}
+
+export async function fetchAdminCertificatesOverview(): Promise<AdminCertificatesOverview> {
+  return requestJson<AdminCertificatesOverview>("/api/admin/certificates-overview", {
+    method: "GET",
+  });
 }
 

@@ -5,7 +5,7 @@ import type { DomainInsightsResponse } from "@/lib/auth";
 import { EventRow } from "../components/EventRow";
 import { Icon } from "../components/SvgSymbols";
 import type { BuilderItem, CoreEvent, CoreRoute } from "../types";
-import { hue, nf } from "../utils";
+import { eventStatus, hue, nf } from "../utils";
 
 interface OverviewSectionProps {
   active: boolean;
@@ -40,12 +40,19 @@ export function OverviewSection({
   const totalRegistrations =
     domainInsights?.totalRegistrations ??
     allEvents.reduce((sum, ev) => sum + (ev.registeredCount ?? 0), 0);
-  const totalAttended =
-    domainInsights?.totalAttended ??
-    allEvents.reduce((sum, ev) => sum + (ev.attendedCount ?? 0), 0);
+  const completedEvents = useMemo(
+    () => allEvents.filter((ev) => eventStatus(ev) === "Past"),
+    [allEvents]
+  );
+  const pastRegistrations =
+    domainInsights?.pastTotalRegistrations ??
+    completedEvents.reduce((sum, ev) => sum + (ev.registeredCount ?? 0), 0);
+  const pastAttended =
+    domainInsights?.pastTotalAttended ??
+    completedEvents.reduce((sum, ev) => sum + (ev.attendedCount ?? 0), 0);
   const participationPct =
-    totalRegistrations > 0
-      ? Math.min(100, Math.round((totalAttended / totalRegistrations) * 100))
+    pastRegistrations > 0
+      ? Math.min(100, Math.round((pastAttended / pastRegistrations) * 100))
       : 0;
   const semiArcLen = Math.PI * 72;
   const semiOffset = semiArcLen * (1 - participationPct / 100);
@@ -189,7 +196,7 @@ export function OverviewSection({
             width="156"
             height="86"
             role="img"
-            aria-label={`${participationPct}% attended (${totalAttended} of ${totalRegistrations})`}
+            aria-label={`${participationPct}% attended (${pastAttended} of ${pastRegistrations})`}
             style={{ overflow: "visible", display: "block" }}
           >
             <defs>
@@ -234,7 +241,7 @@ export function OverviewSection({
               fontSize="11.5"
               fontWeight="600"
             >
-              {nf(totalAttended)}/{nf(totalRegistrations)} participated
+              {nf(pastAttended)}/{nf(pastRegistrations)} participated
             </text>
           </svg>
           <span className="lbl">Participants</span>

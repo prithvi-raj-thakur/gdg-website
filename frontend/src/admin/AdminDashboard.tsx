@@ -9,12 +9,14 @@ import { GdgLoader } from "@/components/GdgLoader";
 import {
   approveCoreTeamRequest,
   deleteCoreTeamMember,
+  fetchAdminCertificatesOverview,
   fetchAdminOverviewStats,
   fetchCoreTeamRequests,
   fetchCurrentUser,
   fetchEvents,
   logoutUser,
   rejectCoreTeamRequest,
+  type AdminCertificatesOverview,
   type AdminOverviewStats,
   type AdminStatsPeriod,
   type AuthUser,
@@ -34,7 +36,6 @@ import type {
   AdminRoute,
   AdminState,
   Badge,
-  GalleryUpload,
   Member,
   MenuItemEntry,
   MenuState,
@@ -53,7 +54,6 @@ import { OverviewView } from "./views/OverviewView";
 import { CommunityView } from "./views/CommunityView";
 import { EventsView } from "./views/EventsView";
 import { RegistrationsView } from "./views/RegistrationsView";
-import { GalleryView } from "./views/GalleryView";
 import { AchievementsView } from "./views/AchievementsView";
 import { CertificatesView } from "./views/CertificatesView";
 import { RewardsView } from "./views/RewardsView";
@@ -132,8 +132,8 @@ export default function AdminDashboard() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // View sub-state
-  const [growthKey, setGrowthKey] = useState<"year" | "last">("year");
-  const [donKey, setDonKey] = useState<"month" | "last">("month");
+  const [growthKey, setGrowthKey] = useState<"month" | "year" | "lifetime">("year");
+  const [donKey, setDonKey] = useState<"month" | "year" | "lifetime">("month");
   const [evTab, setEvTab] = useState("all");
   const [evPage, setEvPage] = useState(1);
   const [mq, setMq] = useState("");
@@ -142,10 +142,8 @@ export default function AdminDashboard() {
   const [mRole, setMRole] = useState("all");
   const [regTab, setRegTab] = useState("all");
   const [achTab, setAchTab] = useState("badges");
-  const [certTab, setCertTab] = useState("issued");
   const [storeTab, setStoreTab] = useState("store");
   const [setTab, setSetTab] = useState("general");
-  const [galleryUp, setGalleryUp] = useState<GalleryUpload[]>([]);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
   // UI overlays & signals
@@ -158,6 +156,7 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [coreTeamRequests, setCoreTeamRequests] = useState<CoreTeamRequestItem[]>([]);
   const [overviewStats, setOverviewStats] = useState<AdminOverviewStats | null>(null);
+  const [certOverview, setCertOverview] = useState<AdminCertificatesOverview | null>(null);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const router = useRouter();
 
@@ -359,22 +358,41 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (currentUser?.role !== "ADMIN") return;
     let cancelled = false;
+    fetchAdminCertificatesOverview()
+      .then((res) => {
+        if (!cancelled) setCertOverview(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, cur]);
+
+  useEffect(() => {
+    if (currentUser?.role !== "ADMIN") return;
+    let cancelled = false;
     fetchAdminOverviewStats(state.range)
       .then((stats) => {
         if (cancelled) return;
         setOverviewStats(stats);
         requestAnimationFrame(() => {
+          const avgAtt =
+            stats.lifetimeParticipation.registered > 0
+              ? Math.round((stats.lifetimeParticipation.attended / stats.lifetimeParticipation.registered) * 100)
+              : 0;
           const map: Record<string, number> = {
             comm: stats.totalCommunity,
             events: stats.eventsConducted,
             regs: stats.totalRegistrations,
             certs: stats.certificatesIssued,
+            evRegs: stats.lifetimeRegistrations,
+            evAtt: avgAtt,
           };
           document.querySelectorAll<HTMLElement>("[data-stat]").forEach((el) => {
             const k = el.dataset.stat || "";
             if (!(k in map)) return;
             countTweensRef.current.get(el)?.kill();
-            el.textContent = fmtStatDisplay(map[k], { fmt: el.dataset.fmt });
+            el.textContent = fmtStatDisplay(map[k], { fmt: el.dataset.fmt, suf: el.dataset.suf });
           });
         });
       })
@@ -1097,44 +1115,6 @@ export default function AdminDashboard() {
     inp.click();
   };
 
-  const processFile = (kind: "bulk" | "tpl", files: File[]) => {
-    const f = files[0];
-    if (!f) return;
-    if (kind === "bulk") {
-      const done = (n: number) => {
-        const added = Array.from({ length: Math.min(n, 3) }, () => ({
-          id: uid(),
-          t: "Bulk issue · " + f.name.replace(/\.[^.]+$/, ""),
-          d: fmtDate(new Date().toISOString().slice(0, 10)),
-        }));
-        updateState((prev) => ({
-          ...prev,
-          certs: [...added, ...prev.certs],
-        }));
-        addAct("cert", "green", `${n} certificates queued from ${f.name}`);
-        toast(`${n} participants found in ${f.name}`);
-        requestAnimationFrame(() => listAnim(".row-i", document.getElementById("certBody")));
-      };
-      if (/\.csv$/i.test(f.name)) {
-        const rd = new FileReader();
-        rd.onload = () => {
-          const text = String(rd.result || "");
-          done(Math.max(1, text.split(/\r?\n/).filter(Boolean).length - 1));
-        };
-        rd.readAsText(f);
-      } else {
-        done(1);
-      }
-    } else {
-      updateState((prev) => ({
-        ...prev,
-        tpls: [...prev.tpls, { id: uid(), n: f.name, s: "Uploaded just now" }],
-      }));
-      toast(`Template “${f.name}” uploaded`);
-      requestAnimationFrame(() => listAnim(".row-i", document.getElementById("certBody")));
-    }
-  };
-
   // Modals
   const openEventForm = (ev?: AdminEvent) => {
     const isNew = !ev;
@@ -1180,28 +1160,7 @@ export default function AdminDashboard() {
     }
     setMenu(null);
     const memberOpts: Array<[string, string]> = state.members.map((m) => [m.id, m.n]);
-    if (q === "cert") {
-      setModal({
-        title: "Issue Certificate",
-        sub: "Generate a certificate for a member.",
-        submit: "Issue",
-        fields: [
-          { id: "m", label: "Member", type: "select", options: memberOpts },
-          { id: "e", label: "Event", type: "select", options: state.events.map((e) => [e.id, e.t]) },
-        ],
-        onSubmit: (v) => {
-          const m = state.members.find((x) => x.id === v.m);
-          const ev = state.events.find((x) => x.id === v.e);
-          if (!m || !ev) return;
-          updateState((prev) => ({
-            ...prev,
-            certs: [{ id: uid(), t: ev.t, d: fmtDate(new Date().toISOString().slice(0, 10)) }, ...prev.certs],
-          }));
-          addAct("cert", "green", `Certificate issued to ${m.n}`);
-          toast(`Certificate issued to ${m.n}`);
-        },
-      });
-    } else if (q === "badge") {
+    if (q === "badge") {
       setModal({
         title: "Award Badge",
         sub: "Recognise a member and grant XP.",
@@ -1691,12 +1650,13 @@ export default function AdminDashboard() {
               openPickMenu(
                 anchor,
                 [
+                  ["month", "This Month"],
                   ["year", "This Year"],
-                  ["last", "Last Year"],
+                  ["lifetime", "Lifetime"],
                 ],
                 growthKey,
                 (v) => {
-                  setGrowthKey(v as "year" | "last");
+                  setGrowthKey(v as "month" | "year" | "lifetime");
                   setGrowthSignal((n) => n + 1);
                 }
               )
@@ -1706,16 +1666,16 @@ export default function AdminDashboard() {
                 anchor,
                 [
                   ["month", "This Month"],
-                  ["last", "Last Month"],
+                  ["year", "This Year"],
+                  ["lifetime", "Lifetime"],
                 ],
                 donKey,
                 (v) => {
-                  setDonKey(v as "month" | "last");
+                  setDonKey(v as "month" | "year" | "lifetime");
                   setDonutSignal((n) => n + 1);
                 }
               )
             }
-            onQuickAction={openQuickActionModal}
             onNavigate={go}
             onBellClick={(anchor) => {
               const r = anchor.getBoundingClientRect();
@@ -1805,6 +1765,16 @@ export default function AdminDashboard() {
           <EventsView
             active={cur === "events"}
             events={state.events}
+            totalRegistrations={overviewStats?.lifetimeRegistrations ?? 0}
+            avgAttendancePct={
+              overviewStats && overviewStats.lifetimeParticipation.registered > 0
+                ? Math.round(
+                    (overviewStats.lifetimeParticipation.attended /
+                      overviewStats.lifetimeParticipation.registered) *
+                      100
+                  )
+                : 0
+            }
             evTab={evTab}
             evPage={evPage}
             onTabChange={(t) => {
@@ -1831,20 +1801,6 @@ export default function AdminDashboard() {
               downloadFile("registrations.csv", csvRows([["Member", "Event", "Registered", "Status"], ...REGS]));
               toast("Registrations exported");
             }}
-          />
-
-          <GalleryView
-            active={cur === "gallery"}
-            events={state.events}
-            uploads={galleryUp}
-            onUploadPhotos={() =>
-              pickFile("image/*", true, (fs) => {
-                const items = fs.map((f) => ({ name: f.name, src: URL.createObjectURL(f) }));
-                setGalleryUp((prev) => [...items, ...prev]);
-                toast(`${fs.length} photo${fs.length > 1 ? "s" : ""} added`);
-                requestAnimationFrame(() => listAnim(".album", document.getElementById("galBody")));
-              })
-            }
           />
 
           <AchievementsView
@@ -1884,22 +1840,8 @@ export default function AdminDashboard() {
 
           <CertificatesView
             active={cur === "certificates"}
-            certTab={certTab}
-            certs={state.certs}
-            tpls={state.tpls}
-            onTabChange={(t) => {
-              setCertTab(t);
-              requestAnimationFrame(() => listAnim(".row-i", document.getElementById("certBody")));
-            }}
-            onBulkGenerate={() => pickFile(".csv,.xlsx,.xls", false, (f) => processFile("bulk", f))}
-            onDownloadCert={(c) => {
-              certPNG(c.t, c.d);
-              toast(`Downloading ${c.t}.png`);
-            }}
-            onProcessDrop={processFile}
-            onPickDrop={(kind) =>
-              pickFile(kind === "bulk" ? ".csv,.xlsx,.xls" : "image/*,.pdf", false, (f) => processFile(kind, f))
-            }
+            issuedTemplates={certOverview?.issuedTemplates ?? []}
+            leaderboard={certOverview?.coreTeamLeaderboard ?? []}
           />
 
           <RewardsView
@@ -1979,7 +1921,6 @@ export default function AdminDashboard() {
               const resetState: AdminState = JSON.parse(JSON.stringify(DEF));
               setState(resetState);
               saveState(resetState);
-              setGalleryUp([]);
               setLogoUrl(null);
               applyCollapsed(false, true);
               toast("Demo data reset");

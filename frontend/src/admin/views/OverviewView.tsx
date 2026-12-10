@@ -22,8 +22,8 @@ interface OverviewViewProps {
   theme: "light" | "dark";
   range: AdminStatsPeriod;
   overviewStats?: AdminOverviewStats | null;
-  growthKey: "year" | "last";
-  donKey: "month" | "last";
+  growthKey: "month" | "year" | "lifetime";
+  donKey: "month" | "year" | "lifetime";
   events: AdminEvent[];
   acts: Activity[];
   growthSignal: number;
@@ -36,7 +36,6 @@ interface OverviewViewProps {
   onExportReport: () => void;
   onGrowthMenu: (anchor: HTMLButtonElement) => void;
   onDonutMenu: (anchor: HTMLButtonElement) => void;
-  onQuickAction: (q: "event" | "cert" | "badge" | "ann" | "notif") => void;
   onNavigate: (route: AdminRoute) => void;
   onBellClick: (anchor: HTMLElement) => void;
 }
@@ -60,7 +59,6 @@ export function OverviewView({
   onExportReport,
   onGrowthMenu,
   onDonutMenu,
-  onQuickAction,
   onNavigate,
   onBellClick,
 }: OverviewViewProps) {
@@ -128,19 +126,28 @@ export function OverviewView({
   const maxXp = liveTopContributors[0]?.xp || 1;
 
   const activeGrowthSeries =
-    growthKey === "last"
-      ? overviewStats?.lastYearGrowth ?? null
-      : overviewStats?.thisYearGrowth ?? null;
+    growthKey === "month"
+      ? overviewStats?.thisMonthGrowth ?? null
+      : growthKey === "lifetime"
+        ? overviewStats?.lifetimeGrowth ?? null
+        : overviewStats?.thisYearGrowth ?? null;
 
   const participation =
-    donKey === "last"
-      ? overviewStats?.lastMonthParticipation ?? { attended: 0, registered: 0, noShow: 0 }
-      : overviewStats?.thisMonthParticipation ?? { attended: 0, registered: 0, noShow: 0 };
+    donKey === "year"
+      ? overviewStats?.thisYearParticipation ?? { attended: 0, registered: 0, noShow: 0 }
+      : donKey === "lifetime"
+        ? overviewStats?.lifetimeParticipation ?? { attended: 0, registered: 0, noShow: 0 }
+        : overviewStats?.thisMonthParticipation ?? { attended: 0, registered: 0, noShow: 0 };
   const attRate =
     participation.registered > 0
       ? Math.round((participation.attended / participation.registered) * 100)
       : 0;
-  const donutLabel = donKey === "last" ? "Last Month" : "This Month";
+  const donutLabel =
+    donKey === "year"
+      ? "This Year"
+      : donKey === "lifetime"
+        ? "Lifetime"
+        : "This Month";
 
   // Subtle pointer parallax on the promo logo
   useEffect(() => {
@@ -398,46 +405,68 @@ export function OverviewView({
           </div>
         </Card>
 
-        <Card className="c3 g qa" dataK="generic">
+        <Card className="c3 g" dataK="generic">
           <div className="head">
-            <h3>Quick Actions</h3>
+            <h3>Core Team Board</h3>
+            <a
+              className="link"
+              data-go="community"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate("community");
+              }}
+            >
+              View All <Icon name="chev-r" />
+            </a>
           </div>
-          <div className="qa-grid">
-            <button type="button" className="qa-i row-i" data-a="qa" data-q="event" onClick={() => onQuickAction("event")}>
-              <span className="tile t-ind">
-                <Icon name="cal" />
-              </span>
-              Create Event
-              <Icon name="arrow" />
-            </button>
-            <button type="button" className="qa-i row-i" data-a="qa" data-q="cert" onClick={() => onQuickAction("cert")}>
-              <span className="tile t-purple">
-                <Icon name="cert" />
-              </span>
-              Issue Certificate
-              <Icon name="arrow" />
-            </button>
-            <button type="button" className="qa-i row-i" data-a="qa" data-q="badge" onClick={() => onQuickAction("badge")}>
-              <span className="tile t-yellow">
-                <Icon name="trophy" />
-              </span>
-              Award Badge
-              <Icon name="arrow" />
-            </button>
-            <button type="button" className="qa-i row-i" data-a="qa" data-q="ann" onClick={() => onQuickAction("ann")}>
-              <span className="tile t-red">
-                <Icon name="mega" />
-              </span>
-              Add Announcement
-              <Icon name="arrow" />
-            </button>
-            <button type="button" className="qa-i row-i" data-a="qa" data-q="notif" onClick={() => onQuickAction("notif")}>
-              <span className="tile t-blue">
-                <Icon name="bell" />
-              </span>
-              Send Notification
-              <Icon name="arrow" />
-            </button>
+          <div className="rowl">
+            {overviewStats?.coreTeamLeaderboard?.length ? (
+              (() => {
+                const board = overviewStats.coreTeamLeaderboard;
+                const maxReg = Math.max(1, board[0]?.totalRegistrations ?? 1);
+                return board.map((team, i) => {
+                  const h = hue(team.domain);
+                  const pct =
+                    team.totalRegistrations > 0
+                      ? Math.max(8, Math.round((team.totalRegistrations / maxReg) * 100))
+                      : 0;
+                  return (
+                    <div key={team.domain} className="row-i">
+                      <span className={`rank r${i + 1}`}>{i + 1}</span>
+                      <span
+                        className="av sm"
+                        style={{ background: `var(--${h}-bg)`, color: `var(--${h})` }}
+                      >
+                        {team.domain.charAt(0).toUpperCase()}
+                      </span>
+                      <div className="tx" style={{ minWidth: 0 }}>
+                        <b
+                          style={{
+                            fontWeight: 550,
+                            fontSize: "13px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            display: "block",
+                          }}
+                        >
+                          {team.domain}
+                        </b>
+                        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                          {team.eventsCount} {team.eventsCount === 1 ? "event" : "events"}
+                        </span>
+                      </div>
+                      <span className="pbar" style={{ maxWidth: "56px" }}>
+                        <i className="pfill" style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="xp num">{nf(team.totalRegistrations)} reg</span>
+                    </div>
+                  );
+                });
+              })()
+            ) : (
+              <div className="empty">No Core Team events registered yet.</div>
+            )}
           </div>
         </Card>
 

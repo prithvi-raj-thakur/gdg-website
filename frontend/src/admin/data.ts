@@ -115,9 +115,10 @@ export const GROWTH: Record<"year" | "last", number[]> = {
   last: [1800, 3100, 3600, 4300, 4700, 5200, 5600],
 };
 
-export const GL: Record<"year" | "last", string> = {
+export const GL: Record<"month" | "year" | "lifetime", string> = {
+  month: "This Month",
   year: "This Year",
-  last: "Last Year",
+  lifetime: "Lifetime",
 };
 
 export const DON: Record<"month" | "last", { att: number; reg: number; no: number; l: string }> = {
@@ -132,7 +133,6 @@ export const ROUTES: Record<AdminRoute, string> = {
   community: "Core Team",
   events: "Events",
   registrations: "Registrations",
-  gallery: "Gallery",
   achievements: "Achievements",
   certificates: "Certificates",
   rewards: "Rewards & Store",
@@ -149,7 +149,6 @@ export const NAV_SECTIONS: Array<[string, Array<[AdminRoute, string, string]>]> 
       ["community", "Core Team", "users"],
       ["events", "Events", "cal"],
       ["registrations", "Registrations", "reg"],
-      ["gallery", "Gallery", "img"],
     ],
   ],
   [

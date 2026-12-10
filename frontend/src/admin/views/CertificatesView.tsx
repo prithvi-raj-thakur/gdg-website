@@ -1,36 +1,36 @@
 "use client";
 
-import React, { useState } from "react";
-import type { Certificate, Template } from "../types";
+import React from "react";
+import type {
+  CoreTeamCertificateLeaderboardItem,
+  IssuedCertificateTemplateItem,
+} from "@/lib/auth";
 import { Card } from "../components/Card";
-import { SlidingTabs } from "../components/SlidingTabs";
 import { SplitWords } from "../components/SplitHeading";
 import { Icon, LogoMini } from "../components/SvgSymbols";
 
 interface CertificatesViewProps {
   active: boolean;
-  certTab: string;
-  certs: Certificate[];
-  tpls: Template[];
-  onTabChange: (tab: string) => void;
-  onBulkGenerate: () => void;
-  onDownloadCert: (cert: Certificate) => void;
-  onProcessDrop: (kind: "bulk" | "tpl", files: File[]) => void;
-  onPickDrop: (kind: "bulk" | "tpl") => void;
+  issuedTemplates: IssuedCertificateTemplateItem[];
+  leaderboard: CoreTeamCertificateLeaderboardItem[];
+}
+
+function formatIssuedDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export function CertificatesView({
   active,
-  certTab,
-  certs,
-  tpls,
-  onTabChange,
-  onBulkGenerate,
-  onDownloadCert,
-  onProcessDrop,
-  onPickDrop,
+  issuedTemplates,
+  leaderboard,
 }: CertificatesViewProps) {
-  const [overKind, setOverKind] = useState<"bulk" | "tpl" | null>(null);
+  const maxIssued = leaderboard[0]?.certificatesIssued || 1;
 
   return (
     <section className={`view${active ? " on" : ""}`} data-view="certificates">
@@ -39,132 +39,137 @@ export function CertificatesView({
           <h1>
             <SplitWords text="Certificates" />
           </h1>
-          <p>Manage and issue certificates.</p>
-        </div>
-        <div className="ph-actions">
-          <button type="button" className="btn" data-a="bulkGen" onClick={onBulkGenerate}>
-            <Icon name="upload" />
-            Bulk Generate
-          </button>
+          <p>View issued certificate templates and Core Team certificate rankings.</p>
         </div>
       </div>
 
-      <SlidingTabs
-        name="certs"
-        className="tabs-row"
-        active={certTab}
-        onChange={onTabChange}
-        tabs={[
-          { value: "issued", label: "Issued Certificates" },
-          { value: "tpl", label: "Templates" },
-        ]}
-      />
-
       <div className="grid">
         <Card className="c8" dataK="generic">
+          <div className="head">
+            <h3>Issued Certificate Templates</h3>
+            <span className="pill p-blue">{issuedTemplates.length}</span>
+          </div>
           <div id="certBody">
-            {certTab === "issued" ? (
+            {issuedTemplates.length > 0 ? (
               <div className="cgrid">
-                {certs.map((c) => (
-                  <div key={c.id} className="certc row-i">
-                    <div className="paper">
-                      <LogoMini />
-                      <small>GDG on Campus NSEC</small>
-                      <small>Certificate of Participation</small>
-                      <b>{c.t}</b>
+                {issuedTemplates.map((tpl) => (
+                  <div
+                    key={`${tpl.eventId}-${tpl.certificateType}`}
+                    className="certc row-i"
+                  >
+                    <div
+                      className="paper"
+                      style={{
+                        position: "relative",
+                        overflow: "hidden",
+                        padding: tpl.templateImage ? 0 : undefined,
+                      }}
+                    >
+                      {tpl.templateImage ? (
+                        <img
+                          src={tpl.templateImage}
+                          alt={`${tpl.eventTitle} ${tpl.certificateType} template`}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                            display: "block",
+                          }}
+                        />
+                      ) : (
+                        <>
+                          <LogoMini />
+                          <small>GDG on Campus NSEC</small>
+                          <small>Certificate of {tpl.certificateType}</small>
+                          <b>{tpl.eventTitle}</b>
+                        </>
+                      )}
+                      <span
+                        className="pill p-blue"
+                        style={{
+                          position: "absolute",
+                          top: 8,
+                          right: 8,
+                          fontSize: 10.5,
+                          backdropFilter: "blur(6px)",
+                        }}
+                      >
+                        {tpl.certificateType}
+                      </span>
                     </div>
                     <div className="meta">
                       <div>
-                        <h4>{c.t}</h4>
-                        <p>Issued: {c.d}</p>
+                        <h4>{tpl.eventTitle}</h4>
+                        <p>
+                          {tpl.coreTeamDomain} · {tpl.issuedCount} issued ·{" "}
+                          {formatIssuedDate(tpl.lastIssuedAt)}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        className="ibtn sm"
-                        data-a="dl"
-                        data-id={c.id}
-                        aria-label="Download"
-                        onClick={() => onDownloadCert(c)}
-                      >
-                        <Icon name="dl" />
-                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <>
-                <div
-                  className={`drop row-i${overKind === "tpl" ? " over" : ""}`}
-                  data-drop="tpl"
-                  onClick={() => onPickDrop("tpl")}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setOverKind("tpl");
-                  }}
-                  onDragLeave={() => setOverKind(null)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setOverKind(null);
-                    onProcessDrop("tpl", Array.from(e.dataTransfer.files));
-                  }}
-                >
-                  <span className="tile t-ind">
-                    <Icon name="upload" />
-                  </span>
-                  <b>Upload Template</b>
-                  <span style={{ fontSize: "12.5px" }}>Drag &amp; drop or choose file (PNG, PDF)</span>
-                </div>
-                <div className="h4s mono" style={{ marginTop: "22px" }}>
-                  Templates
-                </div>
-                <div className="rowl">
-                  {tpls.map((t) => (
-                    <div key={t.id} className="row-i">
-                      <span className="tile t-purple">
-                        <Icon name="cert" />
-                      </span>
-                      <div className="tx">
-                        <b>{t.n}</b>
-                        <span>{t.s}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
+              <div
+                style={{
+                  padding: "36px 20px",
+                  textAlign: "center",
+                  color: "var(--text-2)",
+                  fontSize: 13.5,
+                }}
+              >
+                No certificate templates have been issued by Core Team yet.
+              </div>
             )}
           </div>
         </Card>
 
         <Card className="c4" dataK="generic">
           <div className="head">
-            <h3>Bulk Issue</h3>
-          </div>
-          <p data-s style={{ color: "var(--text-2)", marginBottom: "16px" }}>
-            Upload participant list to generate certificates in bulk.
-          </p>
-          <div
-            className={`drop${overKind === "bulk" ? " over" : ""}`}
-            data-s
-            data-drop="bulk"
-            onClick={() => onPickDrop("bulk")}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOverKind("bulk");
-            }}
-            onDragLeave={() => setOverKind(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOverKind(null);
-              onProcessDrop("bulk", Array.from(e.dataTransfer.files));
-            }}
-          >
-            <span className="tile t-ind">
-              <Icon name="upload" />
+            <h3>Core Team Leaderboard</h3>
+            <span className="mono" style={{ fontSize: 11.5, color: "var(--text-3)" }}>
+              By certificates issued
             </span>
-            <b>Upload Excel</b>
-            <span style={{ fontSize: "12.5px" }}>.csv or .xlsx · drag &amp; drop or click</span>
           </div>
+          {leaderboard.length > 0 ? (
+            <div className="cboard">
+              {leaderboard.map((item, idx) => {
+                const rank = idx + 1;
+                const pct = Math.max(8, Math.round((item.certificatesIssued / maxIssued) * 100));
+                return (
+                  <div key={item.domain} className="cbar row-i">
+                    <span className={`rk${rank <= 3 ? ` r${rank}` : ""}`}>{rank}</span>
+                    <div className="av">{item.domain.slice(0, 1).toUpperCase()}</div>
+                    <div className="tx">
+                      <b>{item.domain}</b>
+                      <small>
+                        {item.eventsCount} {item.eventsCount === 1 ? "event" : "events"}
+                      </small>
+                    </div>
+                    <div className="pbar">
+                      <span className="pfill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="xp">
+                      {item.certificatesIssued}{" "}
+                      {item.certificatesIssued === 1 ? "cert" : "certs"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "28px 16px",
+                textAlign: "center",
+                color: "var(--text-2)",
+                fontSize: 13,
+              }}
+            >
+              <Icon name="cert" />
+              <p style={{ marginTop: 8 }}>No certificates issued yet.</p>
+            </div>
+          )}
         </Card>
       </div>
     </section>
