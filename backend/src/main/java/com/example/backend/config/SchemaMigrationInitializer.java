@@ -29,6 +29,9 @@ public class SchemaMigrationInitializer implements CommandLineRunner {
                 "UPDATE event_certificates SET certificate_type = 'Participation' " +
                 "WHERE certificate_type IS NULL OR TRIM(certificate_type) = ''"
             );
+            jdbcTemplate.execute("ALTER TABLE custom_badges ADD COLUMN IF NOT EXISTS image_url TEXT");
+            jdbcTemplate.execute("ALTER TABLE custom_badges ADD COLUMN IF NOT EXISTS core_team_domain VARCHAR(80)");
+            jdbcTemplate.execute("ALTER TABLE custom_badges ADD COLUMN IF NOT EXISTS created_by_user_id UUID");
         } catch (Exception ignored) {
             // Safe fallback if table is being initialized for the first time
         }

@@ -7,12 +7,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -51,11 +54,49 @@ public class GlobalExceptionHandler {
             ));
     }
 
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientAbort(AsyncRequestNotUsableException ex) {
+        log.debug("Client aborted response stream: {}", ex.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotWritableException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotWritable(HttpMessageNotWritableException ex) {
+        if (isClientAbort(ex)) {
+            log.debug("Client aborted JSON write: {}", ex.getMessage());
+            return null;
+        }
+        log.error("Failed to write HTTP message", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(new ApiErrorResponse("INTERNAL_ERROR", "Something went wrong. Please try again."));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex) {
+        if (isClientAbort(ex)) {
+            log.debug("Client aborted request: {}", ex.getMessage());
+            return null;
+        }
         log.error("Unhandled backend error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
             .body(new ApiErrorResponse("INTERNAL_ERROR", "Something went wrong. Please try again."));
+    }
+
+    private static boolean isClientAbort(Throwable ex) {
+        for (Throwable cur = ex; cur != null; cur = cur.getCause()) {
+            if (cur instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            if (cur.getClass().getName().endsWith("ClientAbortException")) {
+                return true;
+            }
+            if (cur instanceof IOException && cur.getMessage() != null) {
+                String msg = cur.getMessage().toLowerCase();
+                if (msg.contains("connection was aborted") || msg.contains("broken pipe") || msg.contains("connection reset")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
 

@@ -9,5 +9,6 @@ import java.util.UUID;
 
 public interface CustomBadgeRepository extends JpaRepository<CustomBadge, UUID> {
     List<CustomBadge> findAllByOrderByCreatedAtAsc();
+    List<CustomBadge> findAllByCoreTeamDomainIgnoreCaseOrderByCreatedAtDesc(String coreTeamDomain);
     Optional<CustomBadge> findByNameIgnoreCase(String name);
 }

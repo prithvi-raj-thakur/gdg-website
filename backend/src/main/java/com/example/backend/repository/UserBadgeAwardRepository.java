@@ -11,5 +11,7 @@ public interface UserBadgeAwardRepository extends JpaRepository<UserBadgeAward, 
     boolean existsByUserIdAndBadgeId(UUID userId, UUID badgeId);
     Optional<UserBadgeAward> findByUserIdAndBadgeId(UUID userId, UUID badgeId);
     List<UserBadgeAward> findAllByUserIdOrderByAwardedAtDesc(UUID userId);
+    List<UserBadgeAward> findAllByBadgeId(UUID badgeId);
+    void deleteAllByBadgeId(UUID badgeId);
     long countByUserId(UUID userId);
 }

@@ -14,6 +14,13 @@ import { SplitWords } from "../components/SplitHeading";
 import { Icon } from "../components/SvgSymbols";
 import { GdgLoader } from "@/components/GdgLoader";
 
+function formatOfferedBy(coreTeamDomain?: string | null): string {
+  const domain = coreTeamDomain?.trim();
+  if (!domain) return "Offered by GDG-NSEC";
+  const teamLabel = /\bteam\b/i.test(domain) ? domain : `${domain} Team`;
+  return `Offered by ${teamLabel}, GDG-NSEC`;
+}
+
 interface EventsViewProps {
   active: boolean;
   evTab: string;
@@ -382,6 +389,10 @@ export function EventsView({
 
                     <div className="ev-page-kv">
                       <div className="ev-page-kv-item">
+                        <span>Organized By</span>
+                        <b>{formatOfferedBy(detailEvent.coreTeamDomain)}</b>
+                      </div>
+                      <div className="ev-page-kv-item">
                         <span>Date &amp; Time</span>
                         <b>
                           {detailDate?.full}
@@ -692,6 +703,10 @@ export function EventsView({
                       {featured.location}
                     </span>
                   ) : null}
+                  <span>
+                    <Icon name="users" />
+                    {formatOfferedBy(featured.coreTeamDomain)}
+                  </span>
                 </div>
                 <div className="feat-actions" data-s>
                   {getRegistrationBlockReason(featured) === "full" ? (
@@ -835,6 +850,10 @@ export function EventsView({
                         {dt}
                         {timeLabel ? ` · ${timeLabel}` : ""}
                       </span>
+                    </div>
+                    <div className="edt" style={{ marginTop: 4 }}>
+                      <Icon name="users" />
+                      <span>{formatOfferedBy(e.coreTeamDomain)}</span>
                     </div>
                     <div className="ecard-actions">
                       <button

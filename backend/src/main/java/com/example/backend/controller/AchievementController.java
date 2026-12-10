@@ -17,6 +17,7 @@ import com.example.backend.service.XpService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,6 +41,8 @@ public class AchievementController {
         String color,
         String category,
         int xpReward,
+        String imageUrl,
+        String coreTeamDomain,
         boolean earned,
         Instant awardedAt
     ) {}
@@ -96,6 +99,7 @@ public class AchievementController {
     }
 
     @GetMapping
+    @Transactional
     public ResponseEntity<AchievementsResponse> getAchievements(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof JwtService.JwtUserClaims claims)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Please sign in to continue.");
@@ -107,13 +111,21 @@ public class AchievementController {
 
         LevelCatalog.LevelProgress progress = LevelCatalog.resolve(user.getTotalXp());
 
-        List<CustomBadge> allBadges = badgeRepository.findAllByOrderByCreatedAtAsc();
         Map<UUID, UserBadgeAward> awardByBadge = badgeAwardRepository.findAllByUserIdOrderByAwardedAtDesc(user.getId())
             .stream()
-            .collect(Collectors.toMap(a -> a.getBadge().getId(), Function.identity(), (a, b) -> a));
+            .collect(Collectors.toMap(
+                a -> a.getBadge().getId(),
+                Function.identity(),
+                (a, b) -> a,
+                java.util.LinkedHashMap::new
+            ));
 
-        List<BadgeDto> badgeDtos = allBadges.stream().map(b -> {
-            UserBadgeAward award = awardByBadge.get(b.getId());
+        List<BadgeDto> badgeDtos = awardByBadge.values().stream().map(award -> {
+            CustomBadge b = award.getBadge();
+            String img = b.getImageUrl();
+            String resolvedImageUrl = (img != null && img.startsWith("data:"))
+                ? "/api/core-team/badges/" + b.getId() + "/image"
+                : img;
             return new BadgeDto(
                 b.getId(),
                 b.getName(),
@@ -122,8 +134,10 @@ public class AchievementController {
                 b.getColor(),
                 b.getCategory(),
                 b.getXpReward(),
-                award != null,
-                award != null ? award.getAwardedAt() : null
+                resolvedImageUrl,
+                b.getCoreTeamDomain(),
+                true,
+                award.getAwardedAt()
             );
         }).toList();
 

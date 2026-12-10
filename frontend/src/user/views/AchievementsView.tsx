@@ -186,9 +186,27 @@ export function AchievementsView({
                       onToast(`${b.name} · ${sub}${b.description ? ` — ${b.description}` : ""}`)
                     }
                   >
-                    <span className={`tile t-${b.color || "blue"}`}>
-                      <Icon name={b.icon || "star"} />
-                    </span>
+                    {b.imageUrl ? (
+                      <span
+                        className="tile"
+                        style={{
+                          padding: 0,
+                          overflow: "hidden",
+                          background: "var(--surface-2)",
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={b.imageUrl}
+                          alt={b.name}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      </span>
+                    ) : (
+                      <span className={`tile t-${b.color || "blue"}`}>
+                        <Icon name={b.icon || "star"} />
+                      </span>
+                    )}
                     <h4>{b.name}</h4>
                     <p>{sub}</p>
                   </div>
@@ -196,7 +214,7 @@ export function AchievementsView({
               })
             ) : (
               <div className="empty" style={{ gridColumn: "1 / -1" }}>
-                No badges created yet. Custom badges awarded by organizers will appear here.
+                No badges assigned yet. Badges awarded by Core Team will appear here.
               </div>
             )}
           </div>

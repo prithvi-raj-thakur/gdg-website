@@ -37,6 +37,15 @@ public class CustomBadge {
     @Column(name = "xp_reward", nullable = false)
     private int xpReward = 0;
 
+    @Column(name = "image_url", columnDefinition = "TEXT")
+    private String imageUrl;
+
+    @Column(name = "core_team_domain", length = 80)
+    private String coreTeamDomain;
+
+    @Column(name = "created_by_user_id")
+    private UUID createdByUserId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

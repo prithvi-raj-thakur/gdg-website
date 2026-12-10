@@ -13,6 +13,7 @@ import { ToastContainer } from "./components/ToastContainer";
 import { Topbar } from "./components/Topbar";
 import { BUILDERS, ROUTES } from "./data";
 import { EventsSection } from "./sections/EventsSection";
+import { BadgesSection } from "./sections/BadgesSection";
 import { LeaderboardSection } from "./sections/LeaderboardSection";
 import { OverviewSection } from "./sections/OverviewSection";
 import { ProfileSection } from "./sections/ProfileSection";
@@ -936,6 +937,12 @@ export default function CoreTeamDashboard() {
           <LeaderboardSection
             active={cur === "leaderboard"}
             builders={builders}
+          />
+
+          <BadgesSection
+            active={cur === "badges"}
+            domainName={domainName}
+            onToast={toast}
           />
 
           <ProfileSection

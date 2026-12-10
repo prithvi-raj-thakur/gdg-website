@@ -1,4 +1,4 @@
-export type CoreRoute = "overview" | "events" | "leaderboard" | "profile";
+export type CoreRoute = "overview" | "events" | "badges" | "leaderboard" | "profile";
 
 export type EventMode = "Offline" | "Online" | "Hybrid";
 

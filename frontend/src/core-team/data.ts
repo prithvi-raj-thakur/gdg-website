@@ -5,6 +5,7 @@ export const CORE_EVENTS_STORAGE_KEY = "gdg-core-events";
 export const ROUTES: Record<CoreRoute, string> = {
   overview: "Overview",
   events: "Chapter Events",
+  badges: "Badges",
   leaderboard: "Leaderboard",
   profile: "Core Team Profile",
 };
@@ -18,6 +19,7 @@ export const NAV_ITEMS: Array<{
     items: [
       ["overview", "Overview", "home"],
       ["events", "Chapter Events", "cal"],
+      ["badges", "Badges", "star"],
       ["leaderboard", "Leaderboard", "trophy"],
     ],
   },

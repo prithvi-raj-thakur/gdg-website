@@ -289,6 +289,8 @@ export interface AchievementBadgeItem {
   color: string;
   category: string;
   xpReward: number;
+  imageUrl?: string | null;
+  coreTeamDomain?: string | null;
   earned: boolean;
   awardedAt: string | null;
 }
@@ -823,6 +825,80 @@ export async function fetchAdminOverviewStats(
   return requestJson<AdminOverviewStats>(
     `/api/admin/overview-stats?period=${encodeURIComponent(period)}`,
     { method: "GET" }
+  );
+}
+
+export interface CoreTeamBadgeItem {
+  id: string;
+  name: string;
+  description: string | null;
+  icon: string;
+  color: string;
+  category: string;
+  xpReward: number;
+  imageUrl: string | null;
+  coreTeamDomain: string;
+  createdAt: string;
+  awardedCount: number;
+  awardedUserIds: string[];
+}
+
+export interface CoreTeamStudentOption {
+  id: string;
+  fullName: string;
+  email: string;
+  department: string | null;
+  year: string | null;
+  totalXp: number;
+}
+
+export interface AwardBadgeResponse {
+  newlyAwardedCount: number;
+  totalAwardedCount: number;
+  awardedUserIds: string[];
+}
+
+export async function fetchCoreTeamBadges(): Promise<CoreTeamBadgeItem[]> {
+  return requestJson<CoreTeamBadgeItem[]>("/api/core-team/badges", { method: "GET" });
+}
+
+export async function uploadCoreTeamBadge(payload: {
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+  category?: string;
+  xpReward?: number;
+  imageUrl?: string | null;
+}): Promise<CoreTeamBadgeItem> {
+  return requestJson<CoreTeamBadgeItem>("/api/core-team/badges", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCoreTeamBadge(badgeId: string): Promise<void> {
+  await requestJson<void>(`/api/core-team/badges/${encodeURIComponent(badgeId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchCoreTeamBadgeStudents(): Promise<CoreTeamStudentOption[]> {
+  return requestJson<CoreTeamStudentOption[]>("/api/core-team/badges/students", {
+    method: "GET",
+  });
+}
+
+export async function awardCoreTeamBadge(
+  badgeId: string,
+  userIds: string[]
+): Promise<AwardBadgeResponse> {
+  return requestJson<AwardBadgeResponse>(
+    `/api/core-team/badges/${encodeURIComponent(badgeId)}/award`,
+    {
+      method: "POST",
+      body: JSON.stringify({ userIds }),
+    }
   );
 }
 

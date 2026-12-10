@@ -6,6 +6,7 @@ import com.example.backend.controller.AdminCoreTeamAuthController;
 import com.example.backend.controller.AdminCoreTeamController;
 import com.example.backend.controller.AdminOverviewController;
 import com.example.backend.controller.CertificateController;
+import com.example.backend.controller.CoreTeamBadgeController;
 import com.example.backend.controller.EventController;
 import com.example.backend.controller.NotificationController;
 import com.example.backend.domain.AppUser;
@@ -41,6 +42,7 @@ class AdminAndCoreTeamTests {
     @Autowired private AppProperties appProperties;
     @Autowired private EventController eventController;
     @Autowired private CertificateController certificateController;
+    @Autowired private CoreTeamBadgeController coreTeamBadgeController;
     @Autowired private NotificationController notificationController;
 
     @Test
@@ -438,6 +440,49 @@ class AdminAndCoreTeamTests {
 
         eventController.deleteEvent(coreAuth, createdEv.getBody().id());
         eventController.deleteEvent(androidAuth, androidEv.getBody().id());
+
+        // 7b. Core Team can upload a badge (without awarding yet), list it in gallery, list students, and award
+        var uploadedBadge = coreTeamBadgeController.uploadBadge(
+            coreAuth,
+            new CoreTeamBadgeController.CreateCoreTeamBadgeRequest(
+                "Web Dev Prodigy",
+                "Attended web dev workshop",
+                "star",
+                "blue",
+                "special",
+                25,
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+            )
+        ).getBody();
+        assertNotNull(uploadedBadge);
+        assertEquals(0, uploadedBadge.awardedCount());
+
+        var teamBadges = coreTeamBadgeController.listMyTeamBadges(coreAuth).getBody();
+        assertNotNull(teamBadges);
+        assertEquals(1, teamBadges.size());
+
+        var studentList = coreTeamBadgeController.listAllRegisteredStudents(coreAuth).getBody();
+        assertNotNull(studentList);
+        assertFalse(studentList.isEmpty());
+
+        var awardRes = coreTeamBadgeController.awardBadgeToStudents(
+            coreAuth,
+            uploadedBadge.id(),
+            new CoreTeamBadgeController.AwardBadgeRequest(List.of(studentList.get(0).id()))
+        ).getBody();
+        assertNotNull(awardRes);
+        assertEquals(1, awardRes.newlyAwardedCount());
+        assertEquals(1, awardRes.totalAwardedCount());
+
+        var badgesAfterAward = coreTeamBadgeController.listMyTeamBadges(coreAuth).getBody();
+        assertNotNull(badgesAfterAward);
+        assertEquals(1, badgesAfterAward.size());
+        assertEquals(1, badgesAfterAward.get(0).awardedCount());
+
+        var badgeImageRes = coreTeamBadgeController.getBadgeImage(coreAuth, uploadedBadge.id());
+        assertEquals(HttpStatus.OK, badgeImageRes.getStatusCode());
+        assertNotNull(badgeImageRes.getBody());
+        assertTrue(badgeImageRes.getBody().length > 0);
 
         // 8. Admin can delete a Core Team member
         var deletedRes = adminController.deleteCoreTeamMember(adminAuth, reg2.getBody().user().id());
