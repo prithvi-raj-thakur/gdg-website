@@ -13,6 +13,9 @@ import java.util.UUID;
     name = "user_badge_awards",
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_user_badge_award", columnNames = {"user_id", "badge_id"})
+    },
+    indexes = {
+        @Index(name = "idx_badge_award_badge", columnList = "badge_id")
     }
 )
 @Getter

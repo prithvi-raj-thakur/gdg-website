@@ -239,6 +239,22 @@ public class CoreTeamBadgeController {
         }
 
         String rawImage = request.imageUrl() != null && !request.imageUrl().isBlank() ? request.imageUrl().trim() : null;
+        if (rawImage != null) {
+            if (rawImage.length() > 7_000_000) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE", "Badge image must be 5 MB or smaller.");
+            }
+            String lower = rawImage.toLowerCase();
+            boolean validImg = lower.startsWith("data:image/png;base64,")
+                || lower.startsWith("data:image/jpeg;base64,")
+                || lower.startsWith("data:image/jpg;base64,")
+                || lower.startsWith("data:image/webp;base64,")
+                || lower.startsWith("data:image/gif;base64,")
+                || lower.startsWith("https://")
+                || lower.startsWith("http://");
+            if (!validImg) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_TYPE", "Badge artwork must be a valid PNG, JPG, WebP, or GIF image.");
+            }
+        }
         String storedImage = rawImage;
         if (rawImage != null && rawImage.startsWith("data:image/") && cloudinaryService.isConfigured()) {
             try {

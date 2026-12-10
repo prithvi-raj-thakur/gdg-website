@@ -13,7 +13,8 @@ import java.util.UUID;
     name = "app_users",
     indexes = {
         @Index(name = "idx_app_users_email", columnList = "email", unique = true),
-        @Index(name = "idx_app_users_google_id", columnList = "google_id", unique = true)
+        @Index(name = "idx_app_users_google_id", columnList = "google_id", unique = true),
+        @Index(name = "idx_app_users_role_xp", columnList = "role, total_xp")
     }
 )
 @Getter

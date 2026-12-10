@@ -390,6 +390,13 @@ public class CertificateController {
     private static String sanitizeTemplateImage(String raw) {
         String trimmed = blankToNull(raw);
         if (trimmed == null) return null;
+        if (trimmed.length() > 7_000_000) {
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "FILE_TOO_LARGE",
+                "Certificate template image must be 5 MB or smaller."
+            );
+        }
         String lower = trimmed.toLowerCase();
         boolean valid = lower.startsWith("data:image/png;base64,")
             || lower.startsWith("data:image/jpeg;base64,")

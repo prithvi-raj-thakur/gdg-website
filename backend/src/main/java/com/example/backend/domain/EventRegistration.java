@@ -13,6 +13,10 @@ import java.util.UUID;
     name = "event_registrations",
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_event_reg_user_event", columnNames = {"user_id", "event_id"})
+    },
+    indexes = {
+        @Index(name = "idx_event_reg_event", columnList = "event_id"),
+        @Index(name = "idx_event_reg_registered_at", columnList = "registered_at")
     }
 )
 @Getter

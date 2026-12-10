@@ -652,7 +652,7 @@ public class EventController {
         @PathVariable UUID eventId
     ) {
         UUID userId = requireUserId(authentication);
-        CommunityEvent event = eventRepository.findById(eventId)
+        CommunityEvent event = eventRepository.findByIdForUpdate(eventId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
         AppUser user = userRepository.findById(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "User session invalid."));

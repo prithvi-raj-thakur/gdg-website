@@ -9,7 +9,13 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "community_events")
+@Table(
+    name = "community_events",
+    indexes = {
+        @Index(name = "idx_event_date", columnList = "event_date"),
+        @Index(name = "idx_event_domain", columnList = "core_team_domain")
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

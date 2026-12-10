@@ -69,10 +69,13 @@ public class SecurityConfig {
                     "/api/auth/admin/login",
                     "/api/auth/logout",
                     "/api/health",
+                    "/actuator/health",
+                    "/actuator/info",
                     "/api/certificates/verify/**",
                     "/api/profile/github/connect",
                     "/api/profile/github/callback"
                 ).permitAll()
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
@@ -84,7 +87,12 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(appProperties.getFrontendUrl().replaceAll("/+$", "")));
+        List<String> origins = java.util.Arrays.stream(appProperties.getFrontendUrl().split(","))
+            .map(String::trim)
+            .map(s -> s.replaceAll("/+$", ""))
+            .filter(s -> !s.isEmpty())
+            .toList();
+        config.setAllowedOrigins(origins.isEmpty() ? List.of("http://localhost:3000") : origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setExposedHeaders(List.of("Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"));
