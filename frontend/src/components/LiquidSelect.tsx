@@ -185,6 +185,7 @@ export function LiquidSelect({
             ref={panelRef}
             className={`lg-glass-popover lg-select-portal${light ? " lg-light" : ""}`}
             role="listbox"
+            style={{ zIndex: 99999 }}
           >
             <div className="lg-glass-rim" aria-hidden="true" />
             <div className="lg-select-list">

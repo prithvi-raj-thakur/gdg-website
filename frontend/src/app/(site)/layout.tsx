@@ -9,7 +9,7 @@ export default function SiteLayout({
 }) {
   return (
     <>
-      <link rel="stylesheet" href="/style.css?v=12" />
+      <link rel="stylesheet" href="/style.css?v=13" />
       <ClientInit />
       {children}
       <Script src="/gdg.js?v=6" strategy="afterInteractive" />
