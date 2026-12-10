@@ -1,5 +1,7 @@
 package com.example.backend.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -18,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 @Profile("prod")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ProductionConfigValidator implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductionConfigValidator.class);
 
     private final AppProperties appProperties;
     private final Environment environment;
@@ -48,10 +52,13 @@ public class ProductionConfigValidator implements ApplicationRunner {
         }
 
         String frontendUrl = appProperties.getFrontendUrl();
-        if (frontendUrl == null || frontendUrl.isBlank() || frontendUrl.contains("localhost")) {
+        if (frontendUrl == null || frontendUrl.isBlank()) {
             throw new IllegalStateException(
-                "FRONTEND_URL must be configured to the production frontend URL."
+                "FRONTEND_URL must be configured in production."
             );
+        }
+        if (frontendUrl.contains("localhost") || frontendUrl.contains("127.0.0.1")) {
+            log.warn("FRONTEND_URL ({}) points to localhost. Update FRONTEND_URL to your deployed HTTPS frontend URL before public launch.", frontendUrl);
         }
     }
 }
