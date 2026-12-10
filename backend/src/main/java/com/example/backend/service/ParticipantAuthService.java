@@ -243,34 +243,22 @@ public class ParticipantAuthService {
     @Transactional(readOnly = true)
     public AppUser login(ParticipantLoginRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
+        String invalidMsg = "This email and password combination doesn't exist.";
         AppUser user = userRepository.findByEmailIgnoreCase(normalizedEmail)
             .orElseThrow(() -> new ApiException(
                 HttpStatus.UNAUTHORIZED,
                 "INVALID_CREDENTIALS",
-                "Invalid email or password."
+                invalidMsg
             ));
 
-        if (user.getRole() != UserRole.PARTICIPANT) {
-            throw new ApiException(
-                HttpStatus.FORBIDDEN,
-                "FORBIDDEN_ROLE",
-                "This account is not a participant account. Admin / Core Team login is coming soon."
-            );
-        }
-
-        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
-            throw new ApiException(
-                HttpStatus.BAD_REQUEST,
-                "GOOGLE_ONLY_ACCOUNT",
-                "This account uses Google Sign-In. Please click 'Continue with Google' to sign in."
-            );
-        }
-
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.getRole() != UserRole.PARTICIPANT
+            || user.getPasswordHash() == null
+            || user.getPasswordHash().isBlank()
+            || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new ApiException(
                 HttpStatus.UNAUTHORIZED,
                 "INVALID_CREDENTIALS",
-                "Invalid email or password."
+                invalidMsg
             );
         }
 

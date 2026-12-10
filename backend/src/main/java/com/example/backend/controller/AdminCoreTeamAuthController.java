@@ -120,28 +120,21 @@ public class AdminCoreTeamAuthController {
 
     private AppUser findAndVerifyPassword(String rawEmail, String rawPassword, UserRole expectedRole) {
         String normalizedEmail = rawEmail.trim().toLowerCase();
+        String invalidMsg = "This email and password combination doesn't exist.";
         AppUser user = userRepository.findByEmailIgnoreCase(normalizedEmail)
             .orElseThrow(() -> new ApiException(
                 HttpStatus.UNAUTHORIZED,
                 "INVALID_CREDENTIALS",
-                "Invalid email or password."
+                invalidMsg
             ));
 
-        if (user.getRole() != expectedRole) {
-            throw new ApiException(
-                HttpStatus.FORBIDDEN,
-                "ROLE_MISMATCH",
-                expectedRole == UserRole.ADMIN
-                    ? "This account does not have Admin access."
-                    : "Please sign in with a Core Team account."
-            );
-        }
-
-        if (user.getPasswordHash() == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        if (user.getRole() != expectedRole
+            || user.getPasswordHash() == null
+            || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new ApiException(
                 HttpStatus.UNAUTHORIZED,
                 "INVALID_CREDENTIALS",
-                "Invalid email or password."
+                invalidMsg
             );
         }
 
