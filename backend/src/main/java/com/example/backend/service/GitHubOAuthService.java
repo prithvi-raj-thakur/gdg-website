@@ -3,21 +3,30 @@ package com.example.backend.service;
 import com.example.backend.config.AppProperties;
 import com.example.backend.domain.AppUser;
 import com.example.backend.exception.ApiException;
+import com.example.backend.repository.AppUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class GitHubOAuthService {
@@ -29,13 +38,24 @@ public class GitHubOAuthService {
     private static final String GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
     private static final String GITHUB_COMMIT_SEARCH_URL = "https://api.github.com/search/commits";
     private static final String USER_AGENT = "gdg-nsec-backend/1.0";
+    private static final Duration TRANSIENT_FAILURE_COOLDOWN = Duration.ofHours(1);
+    private static final Duration UNAUTHORIZED_FAILURE_COOLDOWN = Duration.ofHours(12);
 
     private final AppProperties appProperties;
+    private final AppUserRepository userRepository;
     private final RestClient restClient;
+    private final ConcurrentHashMap<UUID, Instant> failedSyncCooldowns = new ConcurrentHashMap<>();
+    private final Set<UUID> inFlightSyncs = ConcurrentHashMap.newKeySet();
 
-    public GitHubOAuthService(AppProperties appProperties) {
+    @Autowired
+    public GitHubOAuthService(AppProperties appProperties, AppUserRepository userRepository) {
+        this(appProperties, userRepository, RestClient.create());
+    }
+
+    GitHubOAuthService(AppProperties appProperties, AppUserRepository userRepository, RestClient restClient) {
         this.appProperties = appProperties;
-        this.restClient = RestClient.create();
+        this.userRepository = userRepository;
+        this.restClient = restClient;
     }
 
     public boolean isConfigured() {
@@ -74,19 +94,21 @@ public class GitHubOAuthService {
         }
 
         String accessToken = exchangeCodeForAccessToken(code);
-        GitHubProfile profile = fetchProfile(accessToken);
-        GitHubStats stats = fetchStats(accessToken, profile.login(), profile.publicRepos());
+        GitHubProfile profile;
+        try {
+            profile = fetchProfile(accessToken);
+        } catch (GitHubUnauthorizedException ex) {
+            throw new ApiException(
+                HttpStatus.BAD_GATEWAY,
+                "GITHUB_PROFILE_ERROR",
+                "Could not load GitHub profile."
+            );
+        }
+        GitHubStats stats = fetchStats(accessToken, profile.login(), profile.publicRepos(), null, null);
 
-        user.setGithubId(profile.id());
-        user.setGithubUsername(profile.login());
-        user.setGithubAccessToken(accessToken);
-        user.setGithubRepos(stats.repos());
-        user.setGithubCommits(stats.commits());
-        user.setGithubContributions(stats.contributions());
-        user.setGithubSyncedAt(Instant.now());
-
-        if ((user.getGithubUrl() == null || user.getGithubUrl().isBlank()) && profile.htmlUrl() != null) {
-            user.setGithubUrl(profile.htmlUrl());
+        applyGithubSnapshot(user, accessToken, profile, stats, Instant.now());
+        if (user.getId() != null) {
+            failedSyncCooldowns.remove(user.getId());
         }
     }
 
@@ -98,6 +120,128 @@ public class GitHubOAuthService {
         user.setGithubCommits(null);
         user.setGithubContributions(null);
         user.setGithubSyncedAt(null);
+        if (user.getId() != null) {
+            failedSyncCooldowns.remove(user.getId());
+        }
+    }
+
+    /**
+     * Refreshes connected GitHub stats when at least {@code app.github.stats-sync-interval}
+     * (default 48 hours / 2 days) has elapsed since the last sync. Safe for request paths
+     * such as {@code /api/auth/me} (never throws on GitHub outages or revoked tokens).
+     */
+    public AppUser refreshUserStatsIfStale(AppUser user) {
+        if (user == null || user.getId() == null) {
+            return user;
+        }
+        Instant now = Instant.now();
+        if (!isStatsStale(user, now)) {
+            return user;
+        }
+        Instant cooldownUntil = failedSyncCooldowns.get(user.getId());
+        if (cooldownUntil != null) {
+            if (now.isBefore(cooldownUntil)) {
+                return user;
+            }
+            failedSyncCooldowns.remove(user.getId(), cooldownUntil);
+        }
+        if (!inFlightSyncs.add(user.getId())) {
+            return user;
+        }
+
+        try {
+            String accessToken = user.getGithubAccessToken();
+            GitHubProfile profile = fetchProfile(accessToken);
+            GitHubStats stats = fetchStats(
+                accessToken,
+                profile.login(),
+                profile.publicRepos(),
+                user.getGithubCommits(),
+                user.getGithubContributions()
+            );
+            applyGithubSnapshot(user, accessToken, profile, stats, Instant.now());
+            failedSyncCooldowns.remove(user.getId());
+            return userRepository.save(user);
+        } catch (GitHubUnauthorizedException ex) {
+            log.warn("Stored GitHub token rejected (401) for user {}; postponing auto-sync.", user.getId());
+            failedSyncCooldowns.put(user.getId(), Instant.now().plus(UNAUTHORIZED_FAILURE_COOLDOWN));
+            return user;
+        } catch (Exception ex) {
+            log.warn("Could not auto-refresh GitHub stats for user {}: {}", user.getId(), ex.getMessage());
+            failedSyncCooldowns.put(user.getId(), Instant.now().plus(TRANSIENT_FAILURE_COOLDOWN));
+            return user;
+        } finally {
+            inFlightSyncs.remove(user.getId());
+        }
+    }
+
+    /**
+     * Periodically syncs GitHub stats for all connected users whose snapshot is at least
+     * 2 days old so profiles stay up to date even without user visits while awake.
+     */
+    @Scheduled(
+        fixedDelayString = "${app.github.sync-check-interval-ms:21600000}",
+        initialDelayString = "${app.github.sync-initial-delay-ms:120000}"
+    )
+    public void refreshDueConnectedUsers() {
+        AppProperties.Github cfg = appProperties.getGithub();
+        if (!cfg.isAutoSyncEnabled() || cfg.getStatsSyncInterval() == null
+            || cfg.getStatsSyncInterval().isZero() || cfg.getStatsSyncInterval().isNegative()) {
+            return;
+        }
+
+        Instant now = Instant.now();
+        failedSyncCooldowns.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
+
+        Instant staleBefore = now.minus(cfg.getStatsSyncInterval());
+        List<AppUser> dueUsers = userRepository.findUsersNeedingGithubSync(staleBefore);
+        int refreshed = 0;
+        for (AppUser user : dueUsers) {
+            Instant previousSync = user.getGithubSyncedAt();
+            AppUser updated = refreshUserStatsIfStale(user);
+            if (updated.getGithubSyncedAt() != null && !updated.getGithubSyncedAt().equals(previousSync)) {
+                refreshed++;
+            }
+        }
+        if (refreshed > 0) {
+            log.info("Auto-synced GitHub stats for {} connected user(s).", refreshed);
+        }
+    }
+
+    boolean isStatsStale(AppUser user, Instant now) {
+        AppProperties.Github cfg = appProperties.getGithub();
+        if (!cfg.isAutoSyncEnabled()) {
+            return false;
+        }
+        if (user.getGithubAccessToken() == null || user.getGithubAccessToken().isBlank()) {
+            return false;
+        }
+        Duration interval = cfg.getStatsSyncInterval();
+        if (interval == null || interval.isZero() || interval.isNegative()) {
+            return false;
+        }
+        Instant syncedAt = user.getGithubSyncedAt();
+        return syncedAt == null || !syncedAt.isAfter(now.minus(interval));
+    }
+
+    private void applyGithubSnapshot(
+        AppUser user,
+        String accessToken,
+        GitHubProfile profile,
+        GitHubStats stats,
+        Instant syncedAt
+    ) {
+        user.setGithubId(profile.id());
+        user.setGithubUsername(profile.login());
+        user.setGithubAccessToken(accessToken);
+        user.setGithubRepos(stats.repos());
+        user.setGithubCommits(stats.commits());
+        user.setGithubContributions(stats.contributions());
+        user.setGithubSyncedAt(syncedAt);
+
+        if ((user.getGithubUrl() == null || user.getGithubUrl().isBlank()) && profile.htmlUrl() != null) {
+            user.setGithubUrl(profile.htmlUrl());
+        }
     }
 
     private String exchangeCodeForAccessToken(String code) {
@@ -157,6 +301,9 @@ public class GitHubOAuthService {
             int publicRepos = info.get("public_repos") instanceof Number n ? n.intValue() : 0;
             String htmlUrl = info.get("html_url") != null ? info.get("html_url").toString() : null;
             return new GitHubProfile(info.get("id").toString(), info.get("login").toString(), publicRepos, htmlUrl);
+        } catch (HttpClientErrorException.Unauthorized ex) {
+            log.warn("GitHub token unauthorized while loading profile");
+            throw new GitHubUnauthorizedException();
         } catch (RestClientException ex) {
             log.error("GitHub profile fetch failed", ex);
             throw new ApiException(
@@ -168,10 +315,17 @@ public class GitHubOAuthService {
     }
 
     @SuppressWarnings("unchecked")
-    private GitHubStats fetchStats(String accessToken, String login, int fallbackPublicRepos) {
+    private GitHubStats fetchStats(
+        String accessToken,
+        String login,
+        int fallbackPublicRepos,
+        Integer existingCommits,
+        Integer existingContributions
+    ) {
         int repos = fallbackPublicRepos;
         int graphCommits = 0;
         int contributions = 0;
+        boolean graphSucceeded = false;
 
         String query = """
             query {
@@ -203,6 +357,7 @@ public class GitHubOAuthService {
             if (graphRes != null && graphRes.get("data") instanceof Map<?, ?> dataMap) {
                 Object viewerObj = dataMap.get("viewer");
                 if (viewerObj instanceof Map<?, ?> viewer) {
+                    graphSucceeded = true;
                     if (viewer.get("repositories") instanceof Map<?, ?> reposMap
                         && reposMap.get("totalCount") instanceof Number rc) {
                         repos = rc.intValue();
@@ -227,7 +382,16 @@ public class GitHubOAuthService {
 
         int searchCommits = fetchPublicCommitSearchCount(accessToken, login);
         int totalCommits = Math.max(searchCommits, graphCommits);
-        return new GitHubStats(repos, totalCommits, Math.max(contributions, graphCommits));
+        int totalContributions = Math.max(contributions, graphCommits);
+        if (!graphSucceeded) {
+            if (existingCommits != null) {
+                totalCommits = Math.max(totalCommits, existingCommits);
+            }
+            if (existingContributions != null) {
+                totalContributions = existingContributions;
+            }
+        }
+        return new GitHubStats(repos, totalCommits, totalContributions);
     }
 
     private int fetchPublicCommitSearchCount(String accessToken, String login) {
@@ -255,6 +419,8 @@ public class GitHubOAuthService {
         }
         return 0;
     }
+
+    private static final class GitHubUnauthorizedException extends RuntimeException {}
 
     private record GitHubProfile(String id, String login, int publicRepos, String htmlUrl) {}
 

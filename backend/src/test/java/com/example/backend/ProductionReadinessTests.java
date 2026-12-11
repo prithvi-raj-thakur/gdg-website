@@ -262,4 +262,56 @@ class ProductionReadinessTests {
             .andExpect(status().isOk())
             .andExpect(header().doesNotExist("X-RateLimit-Limit"));
     }
+
+    @Test
+    void findUsersNeedingGithubSyncSelectsOnlyStaleConnectedUsersAndAuthMeReturnsCachedStatsWhenFresh() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
+            .apply(springSecurity())
+            .build();
+
+        AppUser stale = new AppUser();
+        stale.setFullName("Stale GitHub User");
+        stale.setEmail("stale-gh-" + UUID.randomUUID() + "@nsec.ac.in");
+        stale.setRole(UserRole.PARTICIPANT);
+        stale.setAuthProvider(AuthProvider.LOCAL);
+        stale.setEmailVerified(true);
+        stale.setGithubId("101");
+        stale.setGithubUsername("stale-dev");
+        stale.setGithubAccessToken("gho_stale_token");
+        stale.setGithubRepos(10);
+        stale.setGithubCommits(200);
+        stale.setGithubContributions(150);
+        stale.setGithubSyncedAt(Instant.now().minus(49, ChronoUnit.HOURS));
+        stale = userRepository.save(stale);
+
+        AppUser fresh = new AppUser();
+        fresh.setFullName("Fresh GitHub User");
+        fresh.setEmail("fresh-gh-" + UUID.randomUUID() + "@nsec.ac.in");
+        fresh.setRole(UserRole.PARTICIPANT);
+        fresh.setAuthProvider(AuthProvider.LOCAL);
+        fresh.setEmailVerified(true);
+        fresh.setGithubId("102");
+        fresh.setGithubUsername("fresh-dev");
+        fresh.setGithubAccessToken("gho_fresh_token");
+        fresh.setGithubRepos(29);
+        fresh.setGithubCommits(667);
+        fresh.setGithubContributions(526);
+        fresh.setGithubSyncedAt(Instant.now().minus(6, ChronoUnit.HOURS));
+        fresh = userRepository.save(fresh);
+
+        List<UUID> dueIds = userRepository.findUsersNeedingGithubSync(Instant.now().minus(48, ChronoUnit.HOURS))
+            .stream()
+            .map(AppUser::getId)
+            .toList();
+        assertTrue(dueIds.contains(stale.getId()));
+        assertFalse(dueIds.contains(fresh.getId()));
+
+        String freshToken = jwtService.generateUserToken(fresh, false);
+        mockMvc.perform(get("/api/auth/me")
+                .cookie(new Cookie("gdg_token", freshToken)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.githubRepos").value(29))
+            .andExpect(jsonPath("$.githubCommits").value(667))
+            .andExpect(jsonPath("$.githubContributions").value(526));
+    }
 }

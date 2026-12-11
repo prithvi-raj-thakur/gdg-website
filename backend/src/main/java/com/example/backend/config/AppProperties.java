@@ -4,6 +4,8 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "app")
@@ -75,6 +77,8 @@ public class AppProperties {
         private String clientId = "";
         private String clientSecret = "";
         private String redirectUri = "http://localhost:3000/api/profile/github/callback";
+        private boolean autoSyncEnabled = true;
+        private Duration statsSyncInterval = Duration.ofDays(2);
     }
 }
 
